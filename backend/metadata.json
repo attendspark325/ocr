@@ -1,0 +1,6 @@
+{
+  "name": "Scriptum AI — Universal OCR & Document Intelligence",
+  "description": "Enterprise multilingual OCR, handwriting recognition, library digitization, school examination evaluation, and real-time document export studio.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
