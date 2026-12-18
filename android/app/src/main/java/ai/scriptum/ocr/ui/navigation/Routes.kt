@@ -6,6 +6,8 @@ sealed interface Route {
     @Serializable data object Onboarding : Route
     @Serializable data object Login : Route
     @Serializable data object Register : Route
+    /** Guest -> full account, keeping the guest's documents. */
+    @Serializable data object UpgradeAccount : Route
 
     // Top-level destinations
     @Serializable data object Dashboard : Route

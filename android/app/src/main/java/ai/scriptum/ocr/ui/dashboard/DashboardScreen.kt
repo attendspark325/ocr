@@ -158,7 +158,7 @@ fun DashboardScreen(nav: Nav, vm: DashboardViewModel = hiltViewModel()) {
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) { UsageCard(overview, error) }
-                items(actions) { a -> ActionTile(a) { nav.go(a.route) } }
+                items(if (session?.user?.isGuest == true) actions.filter { it.route != Route.Exams && it.route != Route.Camera("LIBRARY") } else actions) { a -> ActionTile(a) { nav.go(a.route) } }
                 val active = queue.filter { it.state != UploadState.DONE && it.state != UploadState.CANCELLED }
                 if (active.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) { QueueCard(active) { nav.go(Route.Processing(it)) } }

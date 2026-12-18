@@ -2,6 +2,9 @@ package ai.scriptum.ocr.ui.navigation
 
 import ai.scriptum.ocr.ui.auth.LoginScreen
 import ai.scriptum.ocr.ui.auth.RegisterScreen
+import ai.scriptum.ocr.ui.auth.UpgradeAccountScreen
+import ai.scriptum.ocr.ui.components.GuestBanner
+import ai.scriptum.ocr.ui.components.GuestLockedScreen
 import ai.scriptum.ocr.ui.billing.SubscriptionScreen
 import ai.scriptum.ocr.ui.components.OfflineBanner
 import ai.scriptum.ocr.ui.dashboard.DashboardScreen
@@ -111,6 +114,11 @@ private val topLevels = listOf(
 fun AppRoot(vm: MainViewModel, windowSize: WindowSizeClass) {
     val start by vm.startRoute.collectAsStateWithLifecycle()
     val online by vm.isOnline.collectAsStateWithLifecycle()
+    val session by vm.session.collectAsStateWithLifecycle()
+    val guestUsage by vm.guestUsage.collectAsStateWithLifecycle()
+    val isGuest = session?.user?.isGuest == true
+    // Library and Exams need a full account, so guests don't see those tabs.
+    val tabs = if (isGuest) topLevels.filter { it.route != Route.Library && it.route != Route.Exams } else topLevels
     val startRoute = start ?: return
     val controller = rememberNavController()
     val nav = remember(controller) { Nav(controller) }
@@ -128,7 +136,7 @@ fun AppRoot(vm: MainViewModel, windowSize: WindowSizeClass) {
         Row(Modifier.fillMaxSize()) {
             if (showNav && expanded) {
                 NavigationRail {
-                    topLevels.forEach { t ->
+                    tabs.forEach { t ->
                         NavigationRailItem(
                             selected = dest?.hierarchy?.any { it.hasRoute(t.cls) } == true,
                             onClick = { nav.tab(t.route) },
@@ -143,7 +151,7 @@ fun AppRoot(vm: MainViewModel, windowSize: WindowSizeClass) {
                 bottomBar = {
                     if (showNav && !expanded) {
                         NavigationBar {
-                            topLevels.forEach { t ->
+                            tabs.forEach { t ->
                                 NavigationBarItem(
                                     selected = dest?.hierarchy?.any { it.hasRoute(t.cls) } == true,
                                     onClick = { nav.tab(t.route) },
@@ -157,7 +165,8 @@ fun AppRoot(vm: MainViewModel, windowSize: WindowSizeClass) {
             ) { padding ->
                 Column(Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)) {
                     if (showNav) OfflineBanner(!online)
-                    AppNavHost(controller, nav, startRoute)
+                    if (showNav && isGuest) GuestBanner(guestUsage) { nav.go(Route.UpgradeAccount) }
+                    AppNavHost(controller, nav, startRoute, isGuest)
                 }
             }
         }
@@ -165,7 +174,7 @@ fun AppRoot(vm: MainViewModel, windowSize: WindowSizeClass) {
 }
 
 @Composable
-private fun AppNavHost(controller: NavHostController, nav: Nav, start: Route) {
+private fun AppNavHost(controller: NavHostController, nav: Nav, start: Route, isGuest: Boolean) {
     NavHost(
         navController = controller,
         startDestination = start,
@@ -177,10 +186,12 @@ private fun AppNavHost(controller: NavHostController, nav: Nav, start: Route) {
         composable<Route.Onboarding> { OnboardingScreen(nav) }
         composable<Route.Login> { LoginScreen(nav) }
         composable<Route.Register> { RegisterScreen(nav) }
+        composable<Route.UpgradeAccount> { UpgradeAccountScreen(nav) }
 
         composable<Route.Dashboard> { DashboardScreen(nav) }
-        composable<Route.Library> { LibraryScreen(nav) }
-        composable<Route.Exams> { ExamsScreen(nav) }
+        // The server refuses these for guests too; this only avoids showing screens that would fail.
+        composable<Route.Library> { if (isGuest) GuestLockedScreen("Library", nav) else LibraryScreen(nav) }
+        composable<Route.Exams> { if (isGuest) GuestLockedScreen("School exams", nav) else ExamsScreen(nav) }
         composable<Route.History> { HistoryScreen(nav) }
         composable<Route.Profile> { ProfileScreen(nav) }
 
@@ -200,7 +211,7 @@ private fun AppNavHost(controller: NavHostController, nav: Nav, start: Route) {
 
         composable<Route.BookDetail> { e -> BookDetailScreen(nav, e.toRoute<Route.BookDetail>().bookId) }
 
-        composable<Route.CreateExam> { CreateExamScreen(nav) }
+        composable<Route.CreateExam> { if (isGuest) GuestLockedScreen("School exams", nav) else CreateExamScreen(nav) }
         composable<Route.ExamDetail> { e -> ExamDetailScreen(nav, e.toRoute<Route.ExamDetail>().examId) }
         composable<Route.SheetReview> { e -> SheetReviewScreen(nav, e.toRoute<Route.SheetReview>().sheetId) }
         composable<Route.MarksVerification> { e -> MarksVerificationScreen(nav, e.toRoute<Route.MarksVerification>().examId) }

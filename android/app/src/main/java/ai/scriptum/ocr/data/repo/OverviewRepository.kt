@@ -11,11 +11,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class OverviewRepository @Inject constructor(private val api: ScriptumApi) {
+class OverviewRepository @Inject constructor(private val api: ScriptumApi, private val auth: AuthRepository) {
     private val _overview = MutableStateFlow<OverviewResponse?>(null)
     val overview: StateFlow<OverviewResponse?> = _overview.asStateFlow()
 
-    suspend fun refresh(): Result<OverviewResponse> = apiCall { api.overview().also { _overview.value = it } }
+    suspend fun refresh(): Result<OverviewResponse> = apiCall { api.overview().also { _overview.value = it; auth.updateGuestUsage(it.guest) } }
 
     suspend fun update(update: OrganizationUpdate) = apiCall {
         api.updateOrganization(update).organization.also { refresh() }

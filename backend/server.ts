@@ -19,7 +19,11 @@ import {
 } from './server/exportEngine.ts';
 import {
   attachUser,
+  blockGuests,
   extractToken,
+  GUEST_TTL_MS,
+  isGuest,
+  revokeAllTokensForUser,
   hashPassword,
   issueToken,
   rateLimit,
@@ -48,6 +52,8 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.set('trust proxy', process.env.TRUST_PROXY === 'true');
 app.use(attachUser);
 app.use(requireAuthUnlessPublic);
+// Features that need a full account.
+app.use(['/api/v1/library', '/api/v1/exams', '/api/v1/organization', '/api/v1/api-keys', '/api/v1/users'], blockGuests);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -105,6 +111,96 @@ function quotaRemaining(): number {
   const org = store.getState().organization;
   return Math.max(0, org.pageQuota - org.pagesUsed);
 }
+
+// ---- Guest mode ----
+// Guests can scan, run OCR, edit and export their OWN documents without registering.
+// Their documents are invisible to everyone else (and vice versa), they get a small page
+// allowance, and the account plus its data is deleted when the guest signs out or 7 days pass.
+const GUEST_PAGE_LIMIT = Math.max(0, Number(process.env.GUEST_PAGE_LIMIT ?? 10) || 0);
+
+function guestIds(): Set<string> {
+  return new Set(store.getState().users.filter((u) => u.role === 'guest').map((u) => u.id));
+}
+
+function canSeeDoc(req: AuthedRequest, doc: OcrDocument, guests: Set<string> = guestIds()): boolean {
+  if (isGuest(req)) return doc.ownerId === req.user!.id;
+  return !doc.ownerId || !guests.has(doc.ownerId);
+}
+
+function visibleDocs(req: AuthedRequest): OcrDocument[] {
+  const guests = guestIds();
+  return store.getState().documents.filter((d) => canSeeDoc(req, d, guests));
+}
+
+/** Finds a document the caller may access. Documents of other guests look like they do not exist. */
+function findDocFor(req: AuthedRequest, docId: string): OcrDocument | undefined {
+  const doc = store.getState().documents.find((d) => d.id === docId);
+  return doc && canSeeDoc(req, doc) ? doc : undefined;
+}
+
+function guestUsage(req: AuthedRequest) {
+  if (!isGuest(req)) return undefined;
+  const user = store.getState().users.find((u) => u.id === req.user!.id);
+  const used = user?.guestPagesUsed || 0;
+  const session = store.getState().sessions.find((x) => x.userId === req.user!.id);
+  return { pageLimit: GUEST_PAGE_LIMIT, pagesUsed: used, pagesRemaining: Math.max(0, GUEST_PAGE_LIMIT - used), expiresAt: session?.expiresAt };
+}
+
+/** Returns an error message if the caller cannot process `pages` more pages, else null. */
+function pageQuotaError(req: AuthedRequest, pages: number): string | null {
+  const usage = guestUsage(req);
+  if (usage && usage.pagesRemaining < pages) {
+    return `Guest mode allows ${usage.pageLimit} pages (${usage.pagesUsed} used). Create a free account to keep scanning.`;
+  }
+  if (quotaRemaining() < pages) {
+    const org = store.getState().organization;
+    return `Monthly page quota reached (${org.pagesUsed}/${org.pageQuota} pages used). Upgrade your plan in Subscription settings.`;
+  }
+  return null;
+}
+
+function chargeGuestPages(req: AuthedRequest, pages: number) {
+  if (!isGuest(req)) return;
+  const user = store.getState().users.find((u) => u.id === req.user!.id);
+  if (user) user.guestPagesUsed = (user.guestPagesUsed || 0) + pages;
+}
+
+/** Deletes a guest account with all of its documents, exports and stored files. */
+function deleteGuestAccount(userId: string) {
+  const state = store.getState();
+  const user = state.users.find((u) => u.id === userId);
+  if (!user || user.role !== 'guest') return;
+  const docIds = new Set(state.documents.filter((d) => d.ownerId === userId).map((d) => d.id));
+  for (const doc of state.documents) {
+    if (!docIds.has(doc.id)) continue;
+    store.cancelJob(doc.id);
+    for (const page of doc.pages) {
+      const m = page.imageUrl?.match(/\/api\/v1\/uploads\/([^/?#]+)$/);
+      if (m) fs.rmSync(path.join(store.uploadsDir, path.basename(m[1])), { force: true });
+    }
+  }
+  for (const job of state.exports.filter((e) => docIds.has(e.documentId))) {
+    fs.rmSync(getExportFilePath(job.id, job.format), { force: true });
+  }
+  state.exports = state.exports.filter((e) => !docIds.has(e.documentId));
+  state.books = state.books.filter((b) => !docIds.has(b.documentId));
+  state.documents = state.documents.filter((d) => !docIds.has(d.id));
+  state.users = state.users.filter((u) => u.id !== userId);
+  revokeAllTokensForUser(userId);
+  store.persist();
+}
+
+function pruneExpiredGuests() {
+  const state = store.getState();
+  const now = Date.now();
+  const live = new Set(state.sessions.filter((x) => Date.parse(x.expiresAt) > now).map((x) => x.userId));
+  state.users
+    .filter((u) => u.role === 'guest' && !live.has(u.id) && now - Date.parse(u.createdAt) > 60 * 60 * 1000)
+    .map((u) => u.id)
+    .forEach(deleteGuestAccount);
+}
+pruneExpiredGuests();
+setInterval(pruneExpiredGuests, 60 * 60 * 1000).unref();
 
 /**
  * Runs OCR for every page of a document sequentially, emitting real progress events.
@@ -242,11 +338,13 @@ function newDocumentRecord(params: {
   mode: WorkspaceMode;
   ocrProfile: OcrDocument['ocrProfile'];
   totalPages: number;
+  ownerId?: string;
 }): OcrDocument {
   const now = new Date().toISOString();
   return {
     id: store.generateId('doc'),
     tenantId: store.getState().organization.id,
+    ownerId: params.ownerId,
     fileName: params.fileName,
     fileSize: params.fileSize,
     mimeType: params.mimeType,
@@ -308,8 +406,7 @@ app.post('/api/v1/auth/register', rateLimit(10, 15 * 60 * 1000), (req, res) => {
   }
   // The first account on a fresh server becomes the workspace admin. Everyone else starts as a
   // member; an admin must explicitly grant the teacher role before they can approve marks.
-  const registeredUsers = state.users.filter((existing) => existing.role !== 'guest');
-  const role: UserRole = registeredUsers.length === 0 ? 'admin' : 'member';
+  const role: UserRole = state.users.filter((u) => u.role !== 'guest').length === 0 ? 'admin' : 'member';
   const user = {
     id: store.generateId('usr'),
     email,
@@ -327,7 +424,7 @@ app.post('/api/v1/auth/register', rateLimit(10, 15 * 60 * 1000), (req, res) => {
 app.post('/api/v1/auth/login', rateLimit(10, 15 * 60 * 1000), (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
-  const user = store.getState().users.find((u) => u.email === email);
+  const user = store.getState().users.find((u) => u.email === email && u.role !== 'guest');
   if (!user?.passwordHash || !verifyPassword(password, user.passwordHash)) {
     res.status(401).json({ error: 'Incorrect email or password.' });
     return;
@@ -336,22 +433,75 @@ app.post('/api/v1/auth/login', rateLimit(10, 15 * 60 * 1000), (req, res) => {
   res.json({ ...session, user: toPublicUser(user) });
 });
 
-app.post('/api/v1/auth/guest', rateLimit(10, 15 * 60 * 1000), (_req, res) => {
+// Guest mode: a real, server-side account with no email/password, private data and a small page allowance.
+app.post('/api/v1/auth/guest', rateLimit(5, 60 * 60 * 1000), (_req, res) => {
+  // Guest access is opt-in on the server.
   if (process.env.ENABLE_GUEST_ACCESS !== 'true') {
-    res.status(403).json({ error: 'Guest access is disabled on this server.' });
+    res.status(403).json({ error: 'Guest access is disabled on this server. Please create an account.' });
     return;
   }
+  const state = store.getState();
+  const id = store.generateId('guest');
   const user = {
-    id: store.generateId('gst'),
-    email: `guest-${crypto.randomBytes(12).toString('hex')}@guest.scriptum.invalid`,
+    id,
+    email: `${id}@guest.invalid`,
     name: 'Guest',
-    role: 'guest' as const,
+    role: 'guest' as UserRole,
     createdAt: new Date().toISOString(),
+    passwordHash: '',
+    guestPagesUsed: 0,
   };
-  store.getState().users.push(user);
+  state.users.push(user);
   store.persist();
+  const session = issueToken(id, GUEST_TTL_MS);
+  res.status(201).json({
+    ...session,
+    user: toPublicUser(user),
+    guest: { pageLimit: GUEST_PAGE_LIMIT, pagesUsed: 0, pagesRemaining: GUEST_PAGE_LIMIT, expiresAt: session.expiresAt },
+  });
+});
+
+// Turns the current guest into a full account. All documents scanned as a guest are kept.
+app.post('/api/v1/auth/guest/upgrade', rateLimit(10, 15 * 60 * 1000), (req: AuthedRequest, res) => {
+  if (!isGuest(req)) {
+    res.status(400).json({ error: 'Only a guest session can be upgraded.' });
+    return;
+  }
+  const name = String(req.body?.name || '').trim();
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  if (!name || name.length > 120) {
+    res.status(400).json({ error: 'Please enter your name.' });
+    return;
+  }
+  if (!EMAIL_RE.test(email)) {
+    res.status(400).json({ error: 'Please enter a valid email address.' });
+    return;
+  }
+  if (password.length < 8 || password.length > 256) {
+    res.status(400).json({ error: 'Password must be at least 8 characters.' });
+    return;
+  }
+  const state = store.getState();
+  if (state.users.some((u) => u.email === email)) {
+    res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+    return;
+  }
+  const user = state.users.find((u) => u.id === req.user!.id);
+  if (!user) {
+    res.status(401).json({ error: 'Guest session expired.' });
+    return;
+  }
+  const firstRealAccount = state.users.filter((u) => u.role !== 'guest').length === 0;
+  user.name = name;
+  user.email = email;
+  user.passwordHash = hashPassword(password);
+  user.role = firstRealAccount ? 'admin' : 'member';
+  delete user.guestPagesUsed;
+  // Replace the short guest session with a normal one.
+  revokeAllTokensForUser(user.id);
   const session = issueToken(user.id);
-  res.status(201).json({ ...session, user: toPublicUser(user) });
+  res.json({ ...session, user: toPublicUser(user) });
 });
 
 app.get('/api/v1/auth/me', (req: AuthedRequest, res) => {
@@ -359,11 +509,17 @@ app.get('/api/v1/auth/me', (req: AuthedRequest, res) => {
     res.status(401).json({ error: 'Not signed in.' });
     return;
   }
-  res.json({ user: req.user });
+  res.json({ user: req.user, guest: guestUsage(req) });
 });
 
-app.post('/api/v1/auth/logout', (req, res) => {
+app.post('/api/v1/auth/logout', (req: AuthedRequest, res) => {
   const token = extractToken(req);
+  if (isGuest(req)) {
+    // Guest data only exists for this session; signing out discards it.
+    deleteGuestAccount(req.user!.id);
+    res.json({ ok: true, guestDataDeleted: true });
+    return;
+  }
   if (token) revokeToken(token);
   res.json({ ok: true });
 });
@@ -380,6 +536,10 @@ app.patch('/api/v1/users/:userId/role', requireRole('admin'), (req: AuthedReques
   }
   const state = store.getState();
   const user = state.users.find((u) => u.id === req.params.userId);
+  if (user?.role === 'guest') {
+    res.status(409).json({ error: 'Guest accounts cannot be given a role. The guest must create an account first.' });
+    return;
+  }
   if (!user) {
     res.status(404).json({ error: 'User not found' });
     return;
@@ -413,9 +573,12 @@ app.get('/api/v1/health', (_req, res) => {
   });
 });
 
-app.get('/api/v1/overview', (_req, res) => {
+app.get('/api/v1/overview', (req: AuthedRequest, res) => {
   const state = store.getState();
-  const docs = state.documents;
+  const guest = isGuest(req);
+  const docs = visibleDocs(req);
+  const docIds = new Set(docs.map((d) => d.id));
+  const exportsVisible = state.exports.filter((e) => docIds.has(e.documentId));
   const completedDocs = docs.filter((d) => d.status === 'COMPLETED');
   const failedDocs = docs.filter((d) => d.status === 'FAILED');
   const activeQueue = docs.filter(
@@ -448,12 +611,12 @@ app.get('/api/v1/overview', (_req, res) => {
     failedJobs: failedDocs.length,
     activeQueueCount: activeQueue.length,
     averageConfidence: avgConfidence,
-    totalBooksDigitized: state.books.length,
-    totalAnswerSheets: state.answerSheets.length,
-    approvedResultsCount: state.answerSheets.filter((s) => s.approvalStatus === 'TEACHER_APPROVED').length,
-    totalExports: state.exports.length,
+    totalBooksDigitized: guest ? 0 : state.books.length,
+    totalAnswerSheets: guest ? 0 : state.answerSheets.length,
+    approvedResultsCount: guest ? 0 : state.answerSheets.filter((s) => s.approvalStatus === 'TEACHER_APPROVED').length,
+    totalExports: exportsVisible.length,
     storageUsedBytes,
-    quotaLimitPages: state.organization.pageQuota,
+    quotaLimitPages: guest ? GUEST_PAGE_LIMIT : state.organization.pageQuota,
     languageDistribution,
   };
 
@@ -461,6 +624,7 @@ app.get('/api/v1/overview', (_req, res) => {
     overview,
     organization: state.organization,
     plans: SUBSCRIPTION_PLANS,
+    guest: guestUsage(req),
   });
 });
 
@@ -487,12 +651,12 @@ app.patch('/api/v1/organization', requireRole('admin'), (req, res) => {
 });
 
 // Documents & OCR endpoints
-app.get('/api/v1/documents', (_req, res) => {
-  res.json({ documents: store.getState().documents });
+app.get('/api/v1/documents', (req: AuthedRequest, res) => {
+  res.json({ documents: visibleDocs(req) });
 });
 
-app.get('/api/v1/jobs/:jobId', (req, res) => {
-  const doc = store.getState().documents.find((d) => d.id === req.params.jobId);
+app.get('/api/v1/jobs/:jobId', (req: AuthedRequest, res) => {
+  const doc = findDocFor(req, req.params.jobId);
   if (!doc) {
     res.status(404).json({ error: 'Job not found' });
     return;
@@ -500,8 +664,8 @@ app.get('/api/v1/jobs/:jobId', (req, res) => {
   res.json({ job: doc });
 });
 
-app.get('/api/v1/results/:jobId', (req, res) => {
-  const doc = store.getState().documents.find((d) => d.id === req.params.jobId);
+app.get('/api/v1/results/:jobId', (req: AuthedRequest, res) => {
+  const doc = findDocFor(req, req.params.jobId);
   if (!doc) {
     res.status(404).json({ error: 'Result not found' });
     return;
@@ -510,9 +674,9 @@ app.get('/api/v1/results/:jobId', (req, res) => {
 });
 
 // SSE Real-time progress stream
-app.get('/api/v1/jobs/:jobId/stream', (req, res) => {
+app.get('/api/v1/jobs/:jobId/stream', (req: AuthedRequest, res) => {
   const jobId = req.params.jobId;
-  const existing = store.getState().documents.find((d) => d.id === jobId);
+  const existing = findDocFor(req, jobId);
   if (!existing) {
     res.status(404).json({ error: 'Job not found' });
     return;
@@ -554,7 +718,11 @@ app.get('/api/v1/jobs/:jobId/stream', (req, res) => {
   req.on('close', cleanup);
 });
 
-app.post('/api/v1/jobs/:jobId/cancel', (req, res) => {
+app.post('/api/v1/jobs/:jobId/cancel', (req: AuthedRequest, res) => {
+  if (!findDocFor(req, req.params.jobId)) {
+    res.status(404).json({ error: 'Job not found' });
+    return;
+  }
   store.cancelJob(req.params.jobId);
   res.json({ status: 'CANCELLED', jobId: req.params.jobId });
 });
@@ -596,13 +764,12 @@ app.post(
         return;
       }
 
-      if (quotaRemaining() < parts.length) {
-        const org = store.getState().organization;
-        res.status(402).json({
-          error: `Monthly page quota reached (${org.pagesUsed}/${org.pageQuota} pages used). Upgrade your plan in Subscription settings.`,
-        });
+      const quotaMsg = pageQuotaError(req as AuthedRequest, parts.length);
+      if (quotaMsg) {
+        res.status(402).json({ error: quotaMsg, code: isGuest(req as AuthedRequest) ? 'GUEST_LIMIT' : 'QUOTA' });
         return;
       }
+      chargeGuestPages(req as AuthedRequest, parts.length);
 
       parts.forEach((p) => {
         if (p.mimeType.startsWith('image/') || p.mimeType === 'application/pdf') {
@@ -621,6 +788,7 @@ app.post(
         mode,
         ocrProfile,
         totalPages: parts.length,
+        ownerId: (req as AuthedRequest).user?.id,
       });
 
       store.getState().documents.unshift(newDoc);
@@ -642,19 +810,18 @@ app.post(
 );
 
 // Batch upload: every file becomes its own document/job.
-app.post('/api/v1/ocr/batch', upload.array('files', 20), async (req, res) => {
+app.post('/api/v1/ocr/batch', upload.array('files', 20), async (req: AuthedRequest, res) => {
   const files = req.files as Express.Multer.File[] | undefined;
   if (!files || files.length === 0) {
     res.status(400).json({ error: 'No files uploaded.' });
     return;
   }
-  if (quotaRemaining() < files.length) {
-    const org = store.getState().organization;
-    res.status(402).json({
-      error: `Batch needs ${files.length} pages but only ${quotaRemaining()} remain this month (${org.pagesUsed}/${org.pageQuota}).`,
-    });
+  const quotaMsg = pageQuotaError(req, files.length);
+  if (quotaMsg) {
+    res.status(402).json({ error: `Batch needs ${files.length} pages. ${quotaMsg}`, code: isGuest(req) ? 'GUEST_LIMIT' : 'QUOTA' });
     return;
   }
+  chargeGuestPages(req, files.length);
 
   const { ocrProfile, mode, languageHints } = readProfileAndMode(req.body);
   const jobs: Array<{ doc: OcrDocument; part: UploadPart }> = [];
@@ -665,7 +832,7 @@ app.post('/api/v1/ocr/batch', upload.array('files', 20), async (req, res) => {
     if (file.mimetype.startsWith('image/') || file.mimetype === 'application/pdf') {
       part.imageUrl = saveUploadedAsset(fileName, file.buffer);
     }
-    const doc = newDocumentRecord({ fileName, fileSize: file.size, mimeType: file.mimetype, mode, ocrProfile, totalPages: 1 });
+    const doc = newDocumentRecord({ fileName, fileSize: file.size, mimeType: file.mimetype, mode, ocrProfile, totalPages: 1, ownerId: req.user?.id });
     store.getState().documents.unshift(doc);
     jobs.push({ doc, part });
   }
@@ -683,8 +850,8 @@ app.post('/api/v1/ocr/batch', upload.array('files', 20), async (req, res) => {
 });
 
 // Update recognized text (manual teacher/editor correction)
-app.patch('/api/v1/documents/:docId/pages/:pageNumber', (req, res) => {
-  const doc = store.getState().documents.find((d) => d.id === req.params.docId);
+app.patch('/api/v1/documents/:docId/pages/:pageNumber', (req: AuthedRequest, res) => {
+  const doc = findDocFor(req, req.params.docId);
   if (!doc) {
     res.status(404).json({ error: 'Document not found' });
     return;
@@ -707,7 +874,11 @@ app.patch('/api/v1/documents/:docId/pages/:pageNumber', (req, res) => {
   res.json({ document: doc });
 });
 
-app.delete('/api/v1/documents/:docId', (req, res) => {
+app.delete('/api/v1/documents/:docId', (req: AuthedRequest, res) => {
+  if (!findDocFor(req, req.params.docId)) {
+    res.status(404).json({ error: 'Document not found' });
+    return;
+  }
   store.cancelJob(req.params.docId);
   const state = store.getState();
   state.documents = state.documents.filter((d) => d.id !== req.params.docId);
@@ -735,9 +906,9 @@ app.get('/api/v1/library/books', (_req, res) => {
   res.json({ books: store.getState().books });
 });
 
-app.post('/api/v1/library/books/from-document/:docId', (req, res) => {
+app.post('/api/v1/library/books/from-document/:docId', (req: AuthedRequest, res) => {
   const state = store.getState();
-  const doc = state.documents.find((d) => d.id === req.params.docId);
+  const doc = findDocFor(req, req.params.docId);
   if (!doc) {
     res.status(404).json({ error: 'Document not found' });
     return;
@@ -1187,10 +1358,10 @@ app.get('/api/v1/exams/:examId/marksheet.csv', (req, res) => {
 });
 
 // Export Studio endpoints
-app.post('/api/v1/export/create', async (req, res) => {
+app.post('/api/v1/export/create', async (req: AuthedRequest, res) => {
   try {
     const { documentId, settings: rawSettings } = req.body as { documentId: string; settings: Partial<ExportSettings> };
-    const doc = store.getState().documents.find((d) => d.id === documentId);
+    const doc = findDocFor(req, String(documentId || ''));
     if (!doc) {
       res.status(404).json({ error: 'Source document not found for export.' });
       return;
@@ -1213,9 +1384,11 @@ app.post('/api/v1/export/create', async (req, res) => {
   }
 });
 
-app.get('/api/v1/export/:exportId/download', (req, res) => {
+app.get('/api/v1/export/:exportId/download', (req: AuthedRequest, res) => {
   const job = store.getState().exports.find((e) => e.id === req.params.exportId);
-  if (!job) {
+  const sourceDoc = job ? store.getState().documents.find((d) => d.id === job.documentId) : undefined;
+  const allowed = job && (sourceDoc ? canSeeDoc(req, sourceDoc) : !isGuest(req));
+  if (!job || !allowed) {
     res.status(404).json({ error: 'Export job not found' });
     return;
   }
@@ -1227,8 +1400,14 @@ app.get('/api/v1/export/:exportId/download', (req, res) => {
   res.download(filePath, job.fileName);
 });
 
-app.get('/api/v1/exports', (_req, res) => {
-  res.json({ exports: store.getState().exports });
+app.get('/api/v1/exports', (req: AuthedRequest, res) => {
+  const state = store.getState();
+  const visible = new Set(visibleDocs(req).map((d) => d.id));
+  const known = new Set(state.documents.map((d) => d.id));
+  // Exports whose source document was deleted stay visible to full accounts only.
+  res.json({
+    exports: state.exports.filter((e) => visible.has(e.documentId) || (!known.has(e.documentId) && !isGuest(req))),
+  });
 });
 
 // API Keys endpoints

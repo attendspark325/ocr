@@ -112,6 +112,8 @@ export interface DocumentPageResult {
 export interface OcrDocument {
   id: string;
   tenantId: string;
+  /** User who uploaded it. Guest-owned documents are private to that guest. */
+  ownerId?: string;
   fileName: string;
   fileSize: number;
   mimeType: string;
@@ -351,7 +353,10 @@ export interface PublicUser {
 }
 
 export interface StoredUser extends PublicUser {
+  /** Empty/absent for guest accounts. */
   passwordHash?: string;
+  /** Pages processed while in guest mode (guests have their own small limit). */
+  guestPagesUsed?: number;
 }
 
 export interface AuthSession {

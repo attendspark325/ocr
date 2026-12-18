@@ -31,6 +31,7 @@ class MainViewModel @Inject constructor(
     val settings = settingsRepo.settings
     val isOnline = connectivity.isOnline
     val session = auth.session
+    val guestUsage = auth.guestUsage
 
     private val _startRoute = MutableStateFlow<Route?>(null)
     val startRoute: StateFlow<Route?> = _startRoute.asStateFlow()
@@ -45,11 +46,9 @@ class MainViewModel @Inject constructor(
             auth.session.value == null -> Route.Login
             else -> Route.Dashboard
         }
-        if (auth.session.value?.user?.role == "guest") {
-            viewModelScope.launch { auth.resumeGuestPresence() }
-        } else if (auth.session.value != null) {
-            viewModelScope.launch { auth.refreshMe() }
-        }
+        if (auth.session.value?.user?.role == "guest") viewModelScope.launch { auth.resumeGuestPresence() }
+        // Also for guests: refreshes the guest page allowance shown in the banner.
+        if (auth.session.value != null) viewModelScope.launch { auth.refreshMe() }
         viewModelScope.launch {
             authEvents.unauthorized.collect {
                 auth.clearGuestPresence()

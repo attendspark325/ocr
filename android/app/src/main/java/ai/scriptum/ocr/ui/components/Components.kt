@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.ui.unit.dp
 import java.text.DecimalFormat
 import kotlin.math.log10
@@ -220,3 +221,39 @@ fun prettyDate(iso: String): String = runCatching {
 
 fun prettyMillis(ms: Long): String =
     java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(ms))
+
+/** Thin banner shown on top-level screens during a guest session. */
+@androidx.compose.runtime.Composable
+fun GuestBanner(usage: ai.scriptum.ocr.data.remote.dto.GuestUsage?, onCreateAccount: () -> Unit) {
+    androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer) {
+        androidx.compose.foundation.layout.Row(
+            androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Text(
+                usage?.let { "Guest mode: ${it.pagesRemaining} of ${it.pageLimit} pages left" } ?: "Guest mode",
+                style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = androidx.compose.ui.Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(onClick = onCreateAccount) { androidx.compose.material3.Text("Create account") }
+        }
+    }
+}
+
+/** Placeholder for features that need a full account. */
+@androidx.compose.runtime.Composable
+fun GuestLockedScreen(feature: String, nav: ai.scriptum.ocr.ui.navigation.Nav) {
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        EmptyState(
+            "$feature needs an account",
+            "Guest mode covers scanning, OCR, editing and export. Create a free account to use $feature. Your guest documents are kept.",
+            androidx.compose.material.icons.Icons.Default.Lock,
+            "Create account",
+            { nav.go(ai.scriptum.ocr.ui.navigation.Route.UpgradeAccount) },
+        )
+    }
+}

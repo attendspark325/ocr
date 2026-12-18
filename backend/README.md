@@ -19,4 +19,4 @@ View your app in AI Studio: https://ai.studio/apps/88e73af0-9ebb-4e86-a1d2-300ed
 3. Run the app:
    `npm run dev`
 
-For Android guest sign-in, set `ENABLE_GUEST_ACCESS=true` on the backend. Guest sessions have the `guest` role, which is denied teacher/admin actions; they share the workspace data with other accounts. See the repository [Firebase guest presence setup](../README.md#firebase-guest-presence) for Firebase Authentication and Realtime Database configuration.
+For Android guest sign-in, set `ENABLE_GUEST_ACCESS=true` on the backend. Guest sessions have the `guest` role: their documents are private, they get `GUEST_PAGE_LIMIT` pages (default 10), library/exams/admin are blocked, and their data is deleted on sign-out or after 7 days. See the repository [Firebase guest presence setup](../README.md#firebase-guest-presence) for Firebase Authentication and Realtime Database configuration.

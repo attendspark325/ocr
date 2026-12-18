@@ -51,6 +51,7 @@ interface ScriptumApi {
     @POST("api/v1/auth/login") suspend fun login(@Body body: LoginRequest): AuthResponse
     @POST("api/v1/auth/register") suspend fun register(@Body body: RegisterRequest): AuthResponse
     @POST("api/v1/auth/guest") suspend fun guest(): AuthResponse
+    @POST("api/v1/auth/guest/upgrade") suspend fun upgradeGuest(@Body body: RegisterRequest): AuthResponse
     @GET("api/v1/auth/me") suspend fun me(): MeResponse
     @POST("api/v1/auth/logout") suspend fun logout(): ResponseBody
 

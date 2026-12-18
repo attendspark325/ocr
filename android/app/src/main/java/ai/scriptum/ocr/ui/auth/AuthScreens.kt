@@ -98,8 +98,18 @@ class AuthViewModel @Inject constructor(
         launchAuth(suspend { auth.register(name, email, password) }, onSuccess)
     }
 
-    fun guest(onSuccess: () -> Unit) {
-        launchAuth(suspend { auth.guestLogin() }, onSuccess)
+    fun continueAsGuest(onSuccess: () -> Unit) = launchAuth(suspend { auth.guestLogin() }, onSuccess)
+
+    fun upgrade(name: String, email: String, password: String, confirm: String, onSuccess: () -> Unit) {
+        val err = when {
+            name.isBlank() -> "Enter your name."
+            !email.contains('@') -> "Enter a valid email address."
+            password.length < 8 -> "Password must be at least 8 characters."
+            password != confirm -> "Passwords don't match."
+            else -> null
+        }
+        if (err != null) { _state.update { it.copy(error = err) }; return }
+        launchAuth(suspend { auth.upgradeGuest(name, email, password) }, onSuccess)
     }
 
     private fun launchAuth(block: suspend () -> Result<*>, onSuccess: () -> Unit) {
@@ -220,16 +230,23 @@ fun LoginScreen(nav: Nav, vm: AuthViewModel = hiltViewModel()) {
             if (state.loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Sign in")
         }
         Spacer(Modifier.height(8.dp))
+        TextButton(onClick = { nav.go(Route.Register) }) { Text("New here? Create an account") }
+        Spacer(Modifier.height(8.dp))
         OutlinedButton(
-            onClick = { vm.guest { nav.replaceAll(Route.Dashboard) } },
+            onClick = { vm.continueAsGuest { nav.replaceAll(Route.Dashboard) } },
             enabled = !state.loading,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
         ) {
-            if (state.loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            if (state.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else Text("Continue as guest")
         }
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = { nav.go(Route.Register) }) { Text("New here? Create an account") }
+        Text(
+            "Try scanning and OCR without an account. Guest documents are private, limited to a few pages, " +
+                "and deleted when you sign out or after 7 days. Library and exams need an account.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        )
         Spacer(Modifier.height(16.dp))
         ServerSection(vm)
     }
@@ -261,5 +278,33 @@ fun RegisterScreen(nav: Nav, vm: AuthViewModel = hiltViewModel()) {
         TextButton(onClick = { nav.back() }) { Text("Already have an account? Sign in") }
         Spacer(Modifier.height(8.dp))
         ServerSection(vm)
+    }
+}
+
+/** Lets a guest create a full account. Documents scanned as a guest move to the new account. */
+@Composable
+fun UpgradeAccountScreen(nav: Nav, vm: AuthViewModel = hiltViewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    var name by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    val submit = { vm.upgrade(name, email, password, confirm) { nav.replaceAll(Route.Dashboard) } }
+    AuthScaffold("Save your work", "Create a free account. Everything you scanned as a guest is kept.") {
+        OutlinedTextField(name, { name = it; vm.clearError() }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(email, { email = it; vm.clearError() }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+        Spacer(Modifier.height(12.dp))
+        PasswordField(password, { password = it; vm.clearError() }, "Password (min 8 characters)", ImeAction.Next)
+        Spacer(Modifier.height(12.dp))
+        PasswordField(confirm, { confirm = it; vm.clearError() }, "Confirm password", ImeAction.Done) { submit() }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = { submit() }, enabled = !state.loading, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            if (state.loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Create account")
+        }
+        TextButton(onClick = { nav.back() }) { Text("Not now") }
     }
 }

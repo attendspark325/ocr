@@ -4,6 +4,8 @@ import { store } from './store.ts';
 import type { PublicUser, UserRole } from '../src/types/platform.ts';
 
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Guest sessions (and the guest's data) live for 7 days unless the guest creates an account. */
+export const GUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SCRYPT_KEYLEN = 64;
 
 export interface AuthedRequest extends Request {
@@ -28,9 +30,9 @@ function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export function issueToken(userId: string): { token: string; expiresAt: string } {
+export function issueToken(userId: string, ttlMs: number = TOKEN_TTL_MS): { token: string; expiresAt: string } {
   const token = crypto.randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + TOKEN_TTL_MS).toISOString();
+  const expiresAt = new Date(Date.now() + ttlMs).toISOString();
   const state = store.getState();
   const now = Date.now();
   state.sessions = state.sessions.filter((s) => Date.parse(s.expiresAt) > now);
@@ -47,7 +49,8 @@ export function revokeToken(token: string) {
 }
 
 export function toPublicUser(u: { id: string; email: string; name: string; role: UserRole; createdAt: string }): PublicUser {
-  return { id: u.id, email: u.email, name: u.name, role: u.role, createdAt: u.createdAt };
+  // Guests have an internal placeholder address that is never shown to clients.
+  return { id: u.id, email: u.role === 'guest' ? '' : u.email, name: u.name, role: u.role, createdAt: u.createdAt };
 }
 
 export function extractToken(req: Request): string | undefined {
@@ -121,4 +124,25 @@ export function rateLimit(limit: number, windowMs: number) {
     }
     next();
   };
+}
+
+export function isGuest(req: AuthedRequest): boolean {
+  return req.user?.role === 'guest';
+}
+
+/** Blocks guest sessions from features that need a full account (library, exams, workspace admin). */
+export function blockGuests(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (isGuest(req)) {
+    res.status(403).json({
+      error: 'Guest mode does not include this feature. Create a free account to use it.',
+      code: 'GUEST_RESTRICTED',
+    });
+    return;
+  }
+  next();
+}
+
+export function revokeAllTokensForUser(userId: string) {
+  const state = store.getState();
+  state.sessions = state.sessions.filter((s) => s.userId !== userId);
 }

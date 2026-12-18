@@ -14,13 +14,16 @@ data class PublicUser(
     val createdAt: String = "",
 ) {
     val isTeacher: Boolean get() = role == "teacher" || role == "admin"
+    val isGuest: Boolean get() = role == "guest"
     val isAdmin: Boolean get() = role == "admin"
 }
 
 @Serializable data class LoginRequest(val email: String, val password: String)
 @Serializable data class RegisterRequest(val name: String, val email: String, val password: String)
-@Serializable data class AuthResponse(val token: String, val expiresAt: String, val user: PublicUser)
-@Serializable data class MeResponse(val user: PublicUser)
+/** Guest-mode allowance reported by the server. */
+@Serializable data class GuestUsage(val pageLimit: Int = 0, val pagesUsed: Int = 0, val pagesRemaining: Int = 0, val expiresAt: String? = null)
+@Serializable data class AuthResponse(val token: String, val expiresAt: String, val user: PublicUser, val guest: GuestUsage? = null)
+@Serializable data class MeResponse(val user: PublicUser, val guest: GuestUsage? = null)
 @Serializable data class HealthResponse(val status: String, val geminiConfigured: Boolean = false, val timestamp: String = "")
 @Serializable data class ErrorBody(val error: String? = null)
 
@@ -433,7 +436,7 @@ data class SubscriptionPlan(
 )
 
 @Serializable
-data class OverviewResponse(val overview: Overview, val organization: Organization, val plans: List<SubscriptionPlan> = emptyList())
+data class OverviewResponse(val overview: Overview, val organization: Organization, val plans: List<SubscriptionPlan> = emptyList(), val guest: GuestUsage? = null)
 
 @Serializable
 data class OrganizationUpdate(
