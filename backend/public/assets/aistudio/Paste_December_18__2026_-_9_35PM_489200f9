@@ -1,0 +1,1382 @@
+# MASTER PROJECT: UNIVERSAL AI OCR & DOCUMENT INTELLIGENCE PLATFORM
+## Enterprise-Grade Multilingual OCR, Library Digitization, School Examination Evaluation and Real-Time Document Export
+
+---
+
+# 1. YOUR ROLE
+
+Act as a combined team of:
+
+- Principal AI/ML Engineer.
+- OCR Research Scientist.
+- Computer Vision Engineer.
+- Handwriting Recognition Specialist.
+- Document Intelligence Architect.
+- Educational Technology Architect.
+- Backend Developer.
+- Frontend Developer.
+- Database Architect.
+- SaaS Product Designer.
+- QA and Automation Engineer.
+- DevOps and Infrastructure Engineer.
+
+Your responsibility is to architect, implement, test and deploy a professional AI-powered OCR and document intelligence platform.
+
+Do not simply generate a UI prototype.
+
+Build a working software product with real OCR inference, document parsing, handwriting recognition, data extraction, document reconstruction, customizable exports and reliable backend operations.
+
+The product must be scalable, modular, commercially deployable and suitable for libraries, schools, universities and businesses.
+
+# 2. PRODUCT VISION
+
+Build an independent Universal AI OCR Engine that can:
+
+1. Read printed documents.
+2. Recognize handwriting.
+3. Identify characters and alphanumeric content.
+4. Detect document language automatically.
+5. Recognize supported multilingual scripts.
+6. Understand document structure and context.
+7. Extract text, tables, images and structured data.
+8. Process books, manuscripts and archives.
+9. Process school examination answer sheets.
+10. Support automated marks entry and teacher verification.
+11. Convert extracted information into editable documents.
+12. Export into multiple professional file formats.
+13. Customize page dimensions, fonts, colors, layouts and formatting before exporting.
+14. Preview changes in real time.
+15. Provide OCR capabilities through independent APIs.
+
+The engine must be reusable by external applications.
+
+PRIMARY MARKETS:
+
+A. Library Management and Digital Library Systems.
+B. School Examination and Academic Management Systems.
+
+SECONDARY MARKETS:
+
+C. Colleges and Universities.
+D. Government and Research Institutions.
+E. Businesses and Document Processing Companies.
+F. Developers using OCR APIs.
+
+# 3. CORE SYSTEM ARCHITECTURE
+
+Develop the platform using independently maintainable modules.
+
+Main modules:
+
+1. OCR Core Engine.
+2. Language Detection Engine.
+3. Printed Text Recognition Engine.
+4. Handwriting Recognition Engine.
+5. Character and Alphanumeric Recognition Engine.
+6. Document Preprocessing Engine.
+7. Document Layout Understanding Engine.
+8. Mathematical Expression Recognition.
+9. Table Extraction Engine.
+10. Document Intelligence Engine.
+11. Library Digitization System.
+12. Examination Evaluation Engine.
+13. Export and Document Reconstruction Engine.
+14. Real-Time Processing Engine.
+15. Model Training and Management.
+16. SaaS Subscription and Billing.
+17. API Management.
+18. Analytics and Reporting.
+19. Authentication and Authorization.
+20. Administration and Monitoring.
+
+Keep these modules separate, with clear APIs and contracts.
+
+---
+
+# 4. UNIVERSAL OCR CORE ENGINE
+
+Develop an advanced OCR processing pipeline.
+
+## 4.1 Printed Text Recognition
+
+Recognize:
+
+- Printed paragraphs.
+- Headings.
+- Titles.
+- Sentences.
+- Individual words.
+- Individual characters.
+- Numbers.
+- Punctuation.
+- Special symbols.
+- Scientific symbols.
+- Currency.
+- Mixed alphanumeric content.
+- Multi-column documents.
+- Rotated text.
+- Curved and distorted text where supported.
+
+## 4.2 Character Recognition
+
+Implement individual character detection and recognition.
+
+Support:
+
+- Uppercase A-Z.
+- Lowercase a-z.
+- Numbers 0-9.
+- Special characters.
+- Mathematical operators.
+- Punctuation.
+- Unicode characters.
+- Language-specific characters.
+
+Disambiguate similar characters such as:
+
+O / 0
+I / l / 1
+B / 8
+S / 5
+Z / 2
+
+Provide alternative recognition candidates and confidence values.
+
+## 4.3 Automatic Language Detection
+
+Detect the document's language and script automatically.
+
+Prioritize:
+
+- English.
+- Telugu.
+- Hindi.
+- Tamil.
+- Kannada.
+- Malayalam.
+- Marathi.
+- Bengali.
+- Gujarati.
+- Punjabi.
+- Urdu.
+- Sanskrit.
+- Arabic.
+- French.
+- German.
+- Spanish.
+- Portuguese.
+- Chinese.
+- Japanese.
+- Korean.
+- Russian.
+
+Design an extensible language registry.
+
+Support:
+
+- Single-language documents.
+- Mixed-language paragraphs.
+- Multiple scripts on one page.
+- Language-specific font rendering.
+- Language-specific text processing.
+- Automatic model selection.
+
+Never claim full support for a language unless the corresponding recognition model has passed testing.
+
+---
+
+# 5. ADVANCED HANDWRITING RECOGNITION
+
+This is a major competitive feature.
+
+Create a dedicated handwriting recognition pipeline.
+
+Recognize:
+
+- Cursive handwriting.
+- Block handwriting.
+- Connected letters.
+- Individual handwritten characters.
+- Handwritten numbers.
+- Handwritten paragraphs.
+- Overlapping text.
+- Uneven baselines.
+- Different writing styles.
+- Faint handwriting.
+- Overwritten characters.
+- Crossed-out answers.
+- Erased content.
+- Handwritten mathematical expressions.
+- Diagrams and annotations.
+
+Prioritize English, Telugu and Hindi handwriting.
+
+Implement:
+
+- Handwriting region detection.
+- Text-line segmentation.
+- Word segmentation.
+- Character recognition where applicable.
+- Sequence recognition.
+- Language identification.
+- Confidence scoring.
+- Alternative hypotheses.
+- Original-image comparison.
+
+Never automatically replace uncertain content with invented text.
+
+Provide a manual correction interface.
+
+---
+
+# 6. DOCUMENT PREPROCESSING ENGINE
+
+Develop a complete image-processing pipeline using computer vision.
+
+Features:
+
+- Automatic orientation detection.
+- Deskewing.
+- Perspective correction.
+- Document boundary detection.
+- Image cropping.
+- Background removal.
+- Shadow removal.
+- Noise reduction.
+- Blur detection.
+- Contrast enhancement.
+- Adaptive thresholding.
+- Image sharpening.
+- Resolution assessment.
+- Text-region enhancement.
+- Page segmentation.
+- Column detection.
+- Line separation.
+- Page quality scoring.
+
+Allow users to compare:
+
+Original Image | Enhanced Image | OCR Result.
+
+Preserve the original source document.
+
+Never overwrite original uploads during preprocessing.
+
+---
+
+# 7. DOCUMENT INTELLIGENCE ENGINE
+
+Go beyond OCR text extraction.
+
+Detect and reconstruct:
+
+- Headings.
+- Subheadings.
+- Paragraphs.
+- Lists.
+- Tables.
+- Rows and columns.
+- Images.
+- Captions.
+- Footnotes.
+- Headers.
+- Footers.
+- Page numbers.
+- Forms.
+- Checkboxes.
+- Signatures.
+- Stamps.
+- Mathematical equations.
+- Diagrams.
+- Multi-column layouts.
+- Reading order.
+
+Create structured document representations.
+
+Store:
+
+- Extracted text.
+- Page number.
+- Bounding coordinates.
+- Text region type.
+- Language.
+- Confidence.
+- Original image reference.
+- Reading order.
+- Table relationships.
+- Image references.
+
+Support JSON, HTML, Markdown and structured database output.
+
+---
+
+# 8. LIBRARY INTELLIGENCE PLATFORM
+
+Create a complete digital library digitization workflow.
+
+## 8.1 Library Dashboard
+
+Display:
+
+- Total books digitized.
+- Total pages processed.
+- Documents uploaded.
+- OCR jobs completed.
+- Processing failures.
+- Language distribution.
+- Storage usage.
+- Recent activity.
+- Monthly digitization analytics.
+
+## 8.2 Book Digitization
+
+Allow users to:
+
+- Upload complete books.
+- Upload scanned book pages.
+- Upload multi-page PDFs.
+- Scan documents through camera.
+- Upload multiple volumes.
+- Organize pages.
+- Reorder pages.
+- Remove duplicate pages.
+- Split and merge documents.
+- Identify missing pages.
+
+## 8.3 Book Structure Recognition
+
+Automatically detect:
+
+- Book title.
+- Author.
+- Publisher.
+- Edition.
+- Publication year.
+- ISBN where present.
+- Chapter headings.
+- Subheadings.
+- Paragraphs.
+- Tables.
+- Images.
+- Captions.
+- Footnotes.
+- Page numbers.
+- Bibliography.
+- Index.
+
+## 8.4 Library Search
+
+Build full-text search.
+
+Search by:
+
+- Book title.
+- Author.
+- Keyword.
+- Paragraph.
+- Chapter.
+- Page number.
+- Language.
+- Publication metadata.
+
+Highlight matched text inside the original scanned page.
+
+Allow users to open the original page from search results.
+
+## 8.5 Digital Library Export
+
+Provide:
+
+- Searchable PDF.
+- Editable Word document.
+- Plain text.
+- HTML book.
+- Markdown.
+- Chapter-wise documents.
+- Page-wise documents.
+- Extracted tables in Excel.
+- Metadata in JSON.
+- Complete archive ZIP.
+
+Preserve document structure and original page order.
+
+Do not promise perfect reproduction of complex historical layouts. Provide reconstruction quality indicators and manual corrections.
+
+---
+
+# 9. SCHOOL EXAMINATION INTELLIGENCE PLATFORM
+
+Build a separate examination workflow.
+
+## 9.1 Examination Management
+
+Allow administrators and teachers to create:
+
+- Academic years.
+- Classes.
+- Sections.
+- Subjects.
+- Examinations.
+- Question papers.
+- Answer keys.
+- Marking schemes.
+
+Configure:
+
+- Maximum marks.
+- Minimum marks.
+- Question-wise marks.
+- Partial marks.
+- Negative marks.
+- Optional questions.
+- Section-wise rules.
+
+## 9.2 Student Identification
+
+Extract:
+
+- Student name.
+- Roll number.
+- Admission number.
+- Class.
+- Section.
+- Subject.
+- Examination name.
+
+Support printed and handwritten identification.
+
+Add manual verification when confidence is low.
+
+## 9.3 Answer Sheet Recognition
+
+Detect:
+
+- Question numbers.
+- Subquestions.
+- Answer boundaries.
+- Handwritten answers.
+- Multiple-choice responses.
+- Fill-in-the-blanks.
+- True/false answers.
+- Short answers.
+- Long answers.
+- Mathematical steps.
+- Diagrams.
+- Labels.
+- Crossed-out answers.
+
+Associate each detected answer with the correct question.
+
+Support configurable answer-sheet templates and variable layouts.
+
+## 9.4 AI Answer Evaluation
+
+Compare student answers against teacher-approved:
+
+- Answer keys.
+- Model answers.
+- Marking schemes.
+- Accepted alternative answers.
+- Mathematical solutions.
+- Subject-specific evaluation criteria.
+
+Implement semantic understanding, concept identification, keyword matching and mathematical verification.
+
+Do not rely exclusively on keyword matching or generic LLM judgments.
+
+Evaluate:
+
+- Correctness.
+- Concept coverage.
+- Logical steps.
+- Partial correctness.
+- Mathematical accuracy.
+- Missing content.
+- Incorrect content.
+
+Provide a question-wise evaluation explanation.
+
+## 9.5 Marks Allocation
+
+Generate provisional:
+
+- Question-wise marks.
+- Section-wise marks.
+- Total marks.
+- Percentage.
+- Grade.
+- Pass/fail status.
+- Subject results.
+
+Support teacher correction and approval.
+
+Maintain an immutable audit trail of AI suggestions, teacher decisions and changes.
+
+Never publish final marks without authorized teacher approval.
+
+## 9.6 Teacher Review Workspace
+
+Create a three-panel review interface.
+
+LEFT:
+- Original answer sheet.
+- Page thumbnails.
+- Page navigation.
+- Zoom controls.
+
+CENTER:
+- Recognized answer.
+- Editable extracted text.
+- Highlighted recognition regions.
+
+RIGHT:
+- Reference answer.
+- Marking scheme.
+- AI evaluation explanation.
+- Suggested marks.
+- Confidence and warnings.
+- Teacher override.
+- Approve and reject.
+
+Provide previous question and next question navigation.
+
+Allow teachers to approve an entire answer sheet after reviewing exceptions.
+
+---
+
+# 10. UNIVERSAL MULTI-FORMAT INGESTION
+
+Support:
+
+PDF, JPG, JPEG, PNG, WEBP, TIFF, BMP, HEIC, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT and CSV.
+
+Use format-specific parsers.
+
+Important:
+
+- Extract embedded text when reliable.
+- Apply OCR to scanned pages and images.
+- Preserve original content and metadata.
+- Identify embedded images.
+- Preserve page and slide ordering.
+- Detect document structure.
+- Validate input files.
+- Reject corrupted and unsupported files safely.
+
+Do not unnecessarily rasterize editable Word, Excel or PowerPoint documents.
+
+---
+
+# 11. PROFESSIONAL REAL-TIME EXPORT STUDIO
+
+This is a major product differentiator.
+
+Create a dedicated Export Studio that works with actual OCR results.
+
+The user must be able to customize the output before generating the final file.
+
+## 11.1 Export Formats
+
+PDF
+DOCX
+XLSX
+PPTX
+CSV
+TXT
+HTML
+JSON
+
+Allow multiple export formats from the same OCR result without running OCR again.
+
+## 11.2 Universal Export Settings
+
+Provide:
+
+PAGE SETTINGS:
+- A4.
+- A3.
+- A5.
+- Letter.
+- Legal.
+- Custom dimensions.
+- Portrait.
+- Landscape.
+- Custom margins.
+- Page spacing.
+- Single-column layout.
+- Two-column layout.
+
+TYPOGRAPHY:
+- Font family.
+- Font size.
+- Font weight.
+- Font style.
+- Font color.
+- Text highlighting.
+- Character spacing.
+- Line spacing.
+- Paragraph spacing.
+- Text alignment.
+- Heading hierarchy.
+
+Provide font options including:
+Arial, Calibri, Times New Roman, Noto Sans, Noto Serif and compatible language-specific fonts.
+
+Use Unicode-compatible fonts and correct script shaping.
+
+COLOR:
+- Text color.
+- Heading color.
+- Table header color.
+- Background color.
+- Border color.
+- Highlight color.
+
+LAYOUT:
+- Header.
+- Footer.
+- Page numbers.
+- Watermark.
+- Logo.
+- Custom branding.
+- Table borders.
+- Image positioning.
+- Captions.
+- Section breaks.
+- Page breaks.
+
+CONTENT:
+- Include/exclude images.
+- Include/exclude tables.
+- Include/exclude headers.
+- Include/exclude footers.
+- Include/exclude metadata.
+- Preserve original text.
+- Editable output.
+- Searchable output.
+
+## 11.3 Format-Specific Controls
+
+PDF:
+- Searchable text layer.
+- Editable versus image-based PDF options.
+- Font embedding.
+- Compression.
+- Image quality.
+- Page dimensions.
+- Security settings.
+- Bookmarks.
+- Page numbering.
+
+DOCX:
+- Heading styles.
+- Paragraph formatting.
+- Editable tables.
+- Font settings.
+- Page breaks.
+- Headers and footers.
+- Table of contents.
+- Image positioning.
+
+XLSX:
+- Worksheet management.
+- Cell formatting.
+- Column widths.
+- Row heights.
+- Borders.
+- Formulas.
+- Filters.
+- Freeze panes.
+- Conditional formatting.
+- Number formats.
+- Multiple sheets.
+
+PPTX:
+- Slide dimensions.
+- Themes.
+- Font selection.
+- Slide titles.
+- Paragraph formatting.
+- Image positioning.
+- Tables.
+- Chapter-wise slides.
+- Content distribution.
+
+CSV:
+- Delimiter selection.
+- Encoding.
+- Header rows.
+- Field selection.
+
+TXT:
+- UTF-8 encoding.
+- Line breaks.
+- Paragraph formatting.
+- Language preservation.
+
+## 11.4 REAL-TIME LIVE PREVIEW
+
+Build a synchronized split-screen interface.
+
+LEFT SIDE:
+Export settings.
+
+RIGHT SIDE:
+Actual rendered document preview.
+
+Every change must update the preview.
+
+Examples:
+
+- Change font → preview updates.
+- Change font size → preview updates.
+- Change page size → preview updates.
+- Change orientation → preview updates.
+- Change margins → preview updates.
+- Change text color → preview updates.
+- Enable page numbering → preview updates.
+- Change table style → preview updates.
+
+Implement:
+
+- Debounced preview generation.
+- Page navigation.
+- Zoom controls.
+- Fit to width.
+- Fit to page.
+- Undo.
+- Redo.
+- Reset.
+- Save export preset.
+- Duplicate preset.
+- Restore defaults.
+
+The preview must use actual extracted document content, not fabricated example data.
+
+## 11.5 Export Execution
+
+On final export:
+
+1. Validate the selected format.
+2. Validate fonts and Unicode support.
+3. Validate page configuration.
+4. Generate the actual file.
+5. Reopen the generated file.
+6. Verify content.
+7. Verify file integrity.
+8. Verify page count.
+9. Verify images and tables.
+10. Provide a secure download.
+
+Show real processing status.
+
+Never show a successful download before the backend confirms generation and validation.
+
+---
+
+# 12. EXPORT PRESETS
+
+LIBRARY PRESETS:
+
+- Complete book.
+- Chapter-wise book.
+- Searchable archive.
+- Editable book.
+- Research paper.
+- Newspaper archive.
+- Manuscript transcription.
+- Bibliography.
+- Index document.
+
+SCHOOL PRESETS:
+
+- Student marksheet.
+- Class marksheet.
+- Examination report.
+- Question-wise evaluation.
+- Answer-sheet transcription.
+- Subject performance report.
+- Teacher verification report.
+- Academic result summary.
+
+Allow administrators to create custom templates.
+
+---
+
+# 13. REAL-TIME PROCESSING SYSTEM
+
+Implement a proper asynchronous architecture.
+
+Features:
+
+- File upload.
+- Upload validation.
+- Processing queue.
+- Page-by-page OCR.
+- Batch OCR.
+- Live progress.
+- WebSocket or SSE updates.
+- Job cancellation.
+- Retry.
+- Failure recovery.
+- Processing history.
+- Duplicate detection.
+- Secure download.
+- Background export.
+
+Use real backend job states.
+
+Example:
+
+UPLOADED
+VALIDATING
+PREPROCESSING
+LANGUAGE_DETECTION
+TEXT_DETECTION
+TEXT_RECOGNITION
+DOCUMENT_UNDERSTANDING
+EXPORTING
+VALIDATING_OUTPUT
+COMPLETED
+FAILED
+CANCELLED
+
+Progress must reflect actual completed processing tasks, not arbitrary percentages.
+
+---
+
+# 14. PROFESSIONAL FRONTEND AND USER EXPERIENCE
+
+Create a premium enterprise SaaS interface.
+
+DESIGN DIRECTION:
+
+- Professional light theme.
+- Clean white surfaces.
+- Soft neutral backgrounds.
+- Professional blue accent.
+- Excellent typography.
+- Compact data layouts.
+- Smooth micro-interactions.
+- Subtle transitions.
+- Clear hierarchy.
+- Accessible controls.
+- Responsive layouts.
+
+Avoid excessive gradients, oversized cards, decorative illustrations and unnecessary empty spaces.
+
+## 14.1 Public Website
+
+Build:
+
+- Landing page.
+- Product overview.
+- OCR features.
+- Library solution.
+- School solution.
+- Pricing.
+- API documentation.
+- Supported languages.
+- Accuracy and benchmarking page.
+- Demo workspace.
+- Login.
+- Registration.
+
+Clearly communicate supported features without exaggerated accuracy claims.
+
+## 14.2 Application Navigation
+
+Main sidebar:
+
+- Overview.
+- OCR Workspace.
+- My Documents.
+- Library Intelligence.
+- Examination Intelligence.
+- Export Studio.
+- Analytics.
+- API Management.
+- Subscription.
+- Settings.
+
+Show modules according to the customer's subscription and permissions.
+
+## 14.3 Main Dashboard
+
+Display:
+
+- Documents processed.
+- Pages recognized.
+- Recognition success metrics.
+- Processing queue.
+- Recent documents.
+- Storage.
+- Language distribution.
+- Usage quota.
+- Recent exports.
+
+Provide separate dashboard configurations for libraries and schools.
+
+## 14.4 OCR Workspace
+
+Three-panel layout:
+
+LEFT:
+- Document pages.
+- Upload.
+- Thumbnails.
+- Page navigation.
+
+CENTER:
+- Original page.
+- Zoom.
+- Rotation.
+- Text bounding boxes.
+- Selection.
+- Image comparison.
+
+RIGHT:
+- Recognized text.
+- Language.
+- Confidence.
+- Text editing.
+- Recognition alternatives.
+- Export.
+
+Synchronize text selection and original image highlighting.
+
+## 14.5 Mobile Experience
+
+Ensure mobile functionality for:
+
+- Camera capture.
+- Upload.
+- OCR processing.
+- Document preview.
+- Text correction.
+- Export settings.
+- Download.
+- Examination review.
+
+Use mobile-specific navigation and responsive editing controls.
+
+---
+
+# 15. TECHNOLOGY STACK
+
+Use a modular, maintainable technology architecture.
+
+FRONTEND:
+- Next.js.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Accessible UI component library.
+
+AI/ML:
+- Python.
+- PyTorch.
+- PaddleOCR.
+- OpenCV.
+- Hugging Face Transformers.
+- TrOCR experiments.
+- PaddleOCR-VL evaluation.
+
+DOCUMENT PROCESSING:
+- PyMuPDF.
+- Docling.
+- python-docx.
+- openpyxl.
+- python-pptx.
+- ReportLab.
+- LibreOffice for supported conversions.
+
+BACKEND:
+- FastAPI.
+- PostgreSQL.
+- Redis.
+- Celery.
+- WebSockets or SSE.
+
+INFRASTRUCTURE:
+- Docker.
+- S3-compatible storage.
+- GPU-enabled inference workers.
+- Monitoring.
+- Logging.
+- Backup.
+- CI/CD.
+
+Use existing project infrastructure where appropriate. Do not introduce unnecessary technologies or rewrite working components without justification.
+
+---
+
+# 16. DATABASE ARCHITECTURE
+
+Create normalized database models for:
+
+- Users.
+- Organizations.
+- Schools.
+- Libraries.
+- Roles.
+- Permissions.
+- Subscriptions.
+- Usage records.
+- Documents.
+- Document pages.
+- OCR jobs.
+- OCR results.
+- Language detection.
+- Text regions.
+- Recognition alternatives.
+- Export configurations.
+- Export jobs.
+- Generated files.
+- Books.
+- Book metadata.
+- Chapters.
+- Students.
+- Classes.
+- Subjects.
+- Examinations.
+- Questions.
+- Answer keys.
+- Marking schemes.
+- Answer sheets.
+- Extracted answers.
+- Evaluation results.
+- Teacher approvals.
+- Audit logs.
+- API keys.
+- Model versions.
+
+Implement tenant isolation.
+
+Each school and library must access only its authorized documents and records.
+
+---
+
+# 17. OCR API PLATFORM
+
+Develop an independent, versioned REST API.
+
+Suggested endpoints:
+
+POST /api/v1/ocr/extract
+POST /api/v1/ocr/detect-language
+POST /api/v1/ocr/handwriting
+POST /api/v1/ocr/preprocess
+POST /api/v1/ocr/document-understanding
+POST /api/v1/ocr/batch
+
+GET /api/v1/jobs/{job_id}
+GET /api/v1/results/{job_id}
+
+POST /api/v1/export/create
+GET /api/v1/export/{job_id}
+GET /api/v1/export/{job_id}/download
+
+POST /api/v1/library/books
+GET /api/v1/library/search
+
+POST /api/v1/exams
+POST /api/v1/exams/answer-sheets
+POST /api/v1/exams/evaluate
+POST /api/v1/exams/approve
+GET /api/v1/exams/results
+
+Include authentication, rate limits, validation, error codes and documentation.
+
+---
+
+# 18. SAAS SUBSCRIPTIONS AND COMMERCIAL MODEL
+
+Create subscription infrastructure for:
+
+FREE:
+- Limited OCR pages.
+- Basic document processing.
+- Basic export.
+
+STARTER:
+- Higher page limits.
+- Multilingual OCR.
+- Standard exports.
+
+PROFESSIONAL:
+- Handwriting recognition.
+- Advanced document understanding.
+- Batch processing.
+- All major exports.
+
+BUSINESS:
+- API access.
+- Higher processing limits.
+- Teams.
+- Advanced analytics.
+
+LIBRARY:
+- Book digitization.
+- Bulk archives.
+- Full-text search.
+- Chapter-wise export.
+- Library document management.
+
+SCHOOL:
+- Examination processing.
+- Answer-sheet recognition.
+- Automated provisional marks.
+- Teacher verification.
+- Student reports.
+
+ENTERPRISE:
+- Custom models.
+- Dedicated infrastructure.
+- Higher quotas.
+- Custom integration.
+- Enterprise support.
+
+Suggested launch pricing:
+
+General OCR:
+- Free: ₹0.
+- Starter: ₹299/month.
+- Professional: ₹999/month.
+- Business: ₹2,999/month.
+
+Library:
+- Basic: ₹1,499/month.
+- Professional: ₹3,999/month.
+- Enterprise: Custom.
+
+School:
+- Basic: ₹2,499/month.
+- Professional: ₹4,999/month.
+- Advanced: ₹9,999/month.
+- Enterprise: Custom.
+
+These are initial commercial pricing hypotheses. Implement configurable quotas and billing, and validate margins against real inference costs before launch.
+
+Support monthly and annual billing, payment status, invoices, usage limits, renewals, upgrades and downgrades.
+
+---
+
+# 19. SECURITY AND PRIVACY
+
+Implement:
+
+- Secure authentication.
+- Role-based access.
+- Multi-tenant isolation.
+- Encryption in transit.
+- Secure object storage.
+- Temporary file cleanup.
+- Configurable retention.
+- Audit logging.
+- Secure file validation.
+- API key management.
+- Rate limiting.
+- Backup and recovery.
+- Administrative activity tracking.
+
+Protect student and library records.
+
+Do not use customer documents for model training without explicit permission.
+
+---
+
+# 20. TESTING AND QUALITY ASSURANCE
+
+Create an automated test suite.
+
+OCR TESTS:
+- Printed English.
+- Printed Telugu.
+- Printed Hindi.
+- Handwritten English.
+- Handwritten Telugu.
+- Handwritten Hindi.
+- Mixed languages.
+- Alphanumeric characters.
+- Low-resolution documents.
+- Rotated documents.
+- Blurred documents.
+- Tables.
+- Mathematical expressions.
+- Multi-column books.
+
+LIBRARY TESTS:
+- Multi-page book upload.
+- Chapter detection.
+- Reading order.
+- Search.
+- Page references.
+- Archive export.
+- Duplicate detection.
+
+SCHOOL TESTS:
+- Student identification.
+- Question detection.
+- Answer matching.
+- Marks calculation.
+- Partial credit.
+- Teacher overrides.
+- Approval workflow.
+- Bulk marksheet export.
+
+EXPORT TESTS:
+- PDF.
+- DOCX.
+- XLSX.
+- PPTX.
+- CSV.
+- TXT.
+- Unicode fonts.
+- Page sizes.
+- Margins.
+- Orientation.
+- Tables.
+- Images.
+- Page numbering.
+- Real-time preview.
+- File integrity.
+
+Measure:
+
+- Character Error Rate.
+- Word Error Rate.
+- Detection precision and recall.
+- Language classification accuracy.
+- Table extraction accuracy.
+- Handwriting recognition accuracy.
+- Answer-to-question matching accuracy.
+- Agreement with teacher-assigned marks.
+- Processing latency.
+- Throughput.
+- Export failure rate.
+
+Establish a representative ground-truth dataset before publishing performance claims.
+
+---
+
+# 21. DEPLOYMENT AND OPERATIONS
+
+Create:
+
+- Development environment.
+- Staging environment.
+- Production environment.
+- Docker configuration.
+- Environment variables.
+- Database migrations.
+- Model download and version management.
+- GPU worker setup.
+- CPU fallback.
+- Queue monitoring.
+- Application logging.
+- Error tracking.
+- Health checks.
+- Backup scheduling.
+- CI/CD pipeline.
+
+Provide a complete installation and deployment guide.
+
+The system must be capable of running locally for development and on scalable cloud infrastructure for production.
+
+---
+
+# 22. IMPLEMENTATION PHASES
+
+Do not generate the entire application in a single uncontrolled operation.
+
+PHASE 1:
+Inspect existing repository, dependencies, infrastructure and current functionality.
+
+Deliver an architecture diagram, implementation plan, risk register and project structure.
+
+PHASE 2:
+Implement OCR core, image preprocessing, language detection and real printed text recognition.
+
+PHASE 3:
+Implement multilingual recognition and handwriting recognition.
+
+PHASE 4:
+Implement document understanding, tables, equations and multi-format ingestion.
+
+PHASE 5:
+Implement Library Intelligence and full-text search.
+
+PHASE 6:
+Implement School Examination Intelligence.
+
+PHASE 7:
+Implement teacher verification and marks allocation.
+
+PHASE 8:
+Implement Universal Export Studio with real-time preview.
+
+PHASE 9:
+Implement subscriptions, quotas, APIs and analytics.
+
+PHASE 10:
+Implement security, automated testing, optimization and deployment.
+
+For each phase:
+
+- Write actual code.
+- Integrate frontend and backend.
+- Run tests.
+- Verify real model inference.
+- Verify generated files.
+- Fix bugs.
+- Update documentation.
+- Report completed functionality.
+- Identify remaining limitations.
+
+Do not claim a feature is complete simply because its interface exists.
+
+---
+
+# 23. FINAL ACCEPTANCE CRITERIA
+
+The product is ready for initial production release only when:
+
+1. Users can upload actual documents.
+2. OCR processes the uploaded documents.
+3. Printed text is recognized.
+4. Supported handwriting is recognized.
+5. Languages are detected.
+6. Document structure is extracted.
+7. Libraries can digitize and search books.
+8. Schools can process examination answer sheets.
+9. Teachers can review and approve marks.
+10. Export settings are functional.
+11. Live preview uses actual document content.
+12. PDF, DOCX, XLSX and PPTX files are valid.
+13. Unicode scripts display correctly.
+14. Batch processing works.
+15. APIs are documented and tested.
+16. Permissions and tenant isolation are verified.
+17. The platform is responsive.
+18. Error handling and recovery work.
+19. Subscription quotas are enforced.
+20. Production deployment and monitoring are operational.
+
+# 24. FINAL INSTRUCTION
+
+Start with a complete audit of the existing repository.
+
+Do not delete existing working functionality.
+
+Do not fabricate models, API responses, processing results or accuracy figures.
+
+Do not use hardcoded sample documents in production workflows.
+
+Do not build non-functional buttons.
+
+Prioritize the OCR engine, document reconstruction and real-time export architecture.
+
+Build the system as a commercially viable, independent AI technology platform.
+
+The ultimate objective is to deliver a professional Universal OCR Intelligence platform for libraries and schools, capable of reading, understanding, digitizing, evaluating and exporting documents with accuracy, reliability and scalability.
