@@ -1,0 +1,19 @@
+# Android
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+.idea/
+# Backend
+backend/node_modules/
+backend/.data/
+backend/dist/
+backend/.env
+backend/.env.*
+!backend/.env.example
