@@ -3,6 +3,9 @@ package ai.scriptum.ocr.ui.scanner
 import ai.scriptum.ocr.core.crash.CrashReporter
 import ai.scriptum.ocr.core.files.FileStore
 import ai.scriptum.ocr.data.prefs.SettingsRepository
+import ai.scriptum.ocr.ondevice.LiveScript
+import ai.scriptum.ocr.ondevice.LiveTextReader
+import ai.scriptum.ocr.ondevice.LiveTextState
 import ai.scriptum.ocr.scanner.DocumentDetector
 import ai.scriptum.ocr.scanner.ImageProcessor
 import ai.scriptum.ocr.scanner.Quad
@@ -16,6 +19,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.AspectRatio
@@ -28,6 +32,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
@@ -125,11 +130,15 @@ class CameraViewModel @Inject constructor(
     private val detector: DocumentDetector,
     private val processor: ImageProcessor,
     private val files: FileStore,
-    settings: SettingsRepository,
+    private val liveText: LiveTextReader,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(CameraUiState(autoCapture = settings.settings.value.autoCapture))
     val ui = _ui.asStateFlow()
     val pages = session.pages
+    val live = liveText.state
+
+    init { settings.settings.value.liveScript?.let(liveText::setScript) }
 
     private val history = ArrayDeque<Pair<Long, Quad>>()
     private var lastAutoQuad: Quad? = null
@@ -162,11 +171,13 @@ class CameraViewModel @Inject constructor(
             if (quad == null) lastAutoQuad = null
             _ui.update { it.copy(liveQuad = quad, frameW = fw, frameH = fh, stableProgress = progress) }
             val s = _ui.value
-            if (s.autoCapture && !s.capturing && progress >= 0.98f && movedSinceLast && quad != null) {
+            // Auto-capture would interrupt someone who is reading live text.
+            if (s.autoCapture && !live.value.enabled && !s.capturing && progress >= 0.98f && movedSinceLast && quad != null) {
                 lastAutoQuad = quad
                 history.clear()
                 requestCapture()
             }
+            if (liveText.wantsFrame() && !s.capturing) liveText.submit(viewModelScope, image.toBitmap(), rot)
         } catch (t: Throwable) {
             CrashReporter.record(t, "frame analysis")
         } finally {
@@ -203,6 +214,12 @@ class CameraViewModel @Inject constructor(
             ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
             else -> ImageCapture.FLASH_MODE_OFF
         })
+    }
+    fun toggleLiveText() = liveText.setEnabled(!live.value.enabled)
+    fun togglePauseLiveText() = liveText.togglePause()
+    fun setLiveScript(script: LiveScript) {
+        liveText.setScript(script)
+        viewModelScope.launch { settings.setLiveScript(script) }
     }
     fun toggleTorch() = _ui.update { it.copy(torch = !it.torch) }
     fun dismissMessage() = _ui.update { it.copy(message = null) }
@@ -247,6 +264,7 @@ private fun CameraContent(nav: Nav, vm: CameraViewModel, purpose: String, examId
     val lifecycleOwner = LocalLifecycleOwner.current
     val ui by vm.ui.collectAsStateWithLifecycle()
     val pages by vm.pages.collectAsStateWithLifecycle()
+    val live by vm.live.collectAsStateWithLifecycle()
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
@@ -280,7 +298,11 @@ private fun CameraContent(nav: Nav, vm: CameraViewModel, purpose: String, examId
                 .build()
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(
-                    ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO)).build(),
+                    // The default 640x480 is enough to find a page but too coarse to read its text.
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO))
+                        .setResolutionStrategy(ResolutionStrategy(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                        .build(),
                 )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
@@ -303,7 +325,7 @@ private fun CameraContent(nav: Nav, vm: CameraViewModel, purpose: String, examId
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView({ previewView }, Modifier.fillMaxSize())
-        QuadOverlay(ui)
+        if (live.enabled) LiveTextOverlay(live, ui.frameW, ui.frameH) else QuadOverlay(ui)
 
         // Top controls
         Row(
@@ -312,7 +334,9 @@ private fun CameraContent(nav: Nav, vm: CameraViewModel, purpose: String, examId
         ) {
             IconButton(onClick = { nav.back() }) { Icon(Icons.Default.Close, "Close scanner", tint = Color.White) }
             Spacer(Modifier.weight(1f))
-            FilterChip(
+            FilterChip(selected = live.enabled, onClick = vm::toggleLiveText, label = { Text("Live text") })
+            Spacer(Modifier.width(8.dp))
+            if (!live.enabled) FilterChip(
                 selected = ui.autoCapture, onClick = vm::toggleAuto,
                 label = { Text(if (ui.autoCapture) "Auto capture" else "Manual") },
             )
@@ -325,8 +349,10 @@ private fun CameraContent(nav: Nav, vm: CameraViewModel, purpose: String, examId
             IconButton(onClick = vm::toggleTorch) { Icon(Icons.Default.FlashlightOn, if (ui.torch) "Turn torch off" else "Turn torch on", tint = if (ui.torch) Color(0xFFFFD54F) else Color.White) }
         }
 
+        if (live.enabled) LiveScriptPicker(live.script, vm::setLiveScript, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 60.dp))
+
         // Hint / message
-        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!live.enabled || ui.message != null) Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = if (live.enabled) 124.dp else 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val hint = when {
                 ui.message != null -> ui.message!!
                 ui.capturing -> "Capturing…"
@@ -339,32 +365,35 @@ private fun CameraContent(nav: Nav, vm: CameraViewModel, purpose: String, examId
             }
         }
 
-        // Bottom controls
-        Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).navigationBarsPadding().padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // Last page thumbnail / gallery
-            Box(Modifier.size(56.dp)) {
-                val last = pages.lastOrNull()
-                if (last != null) {
-                    val bmp = remember(last.originalPath) { runCatching { android.graphics.BitmapFactory.decodeFile(last.originalPath, android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 }) }.getOrNull() }
-                    BadgedBox(badge = { Badge { Text("${pages.size}") } }) {
-                        if (bmp != null) Image(bmp.asImageBitmap(), "Captured pages", Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).border(2.dp, Color.White, RoundedCornerShape(10.dp)).clickable { nav.go(Route.ScanReview) }, contentScale = ContentScale.Crop)
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            if (live.enabled) LiveTextPanel(live, onPause = vm::togglePauseLiveText)
+            // Bottom controls
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).navigationBarsPadding().padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                // Last page thumbnail / gallery
+                Box(Modifier.size(56.dp)) {
+                    val last = pages.lastOrNull()
+                    if (last != null) {
+                        val bmp = remember(last.originalPath) { runCatching { android.graphics.BitmapFactory.decodeFile(last.originalPath, android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 }) }.getOrNull() }
+                        BadgedBox(badge = { Badge { Text("${pages.size}") } }) {
+                            if (bmp != null) Image(bmp.asImageBitmap(), "Captured pages", Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).border(2.dp, Color.White, RoundedCornerShape(10.dp)).clickable { nav.go(Route.ScanReview) }, contentScale = ContentScale.Crop)
+                        }
+                    } else {
+                        IconButton(onClick = { nav.replace(Route.Import(purpose, examId)) }, Modifier.size(56.dp)) { Icon(Icons.Default.PhotoLibrary, "Import from gallery", tint = Color.White) }
                     }
-                } else {
-                    IconButton(onClick = { nav.replace(Route.Import(purpose, examId)) }, Modifier.size(56.dp)) { Icon(Icons.Default.PhotoLibrary, "Import from gallery", tint = Color.White) }
                 }
+                ShutterButton(progress = ui.stableProgress, busy = ui.capturing, onClick = capture)
+                AnimatedVisibility(pages.isNotEmpty()) {
+                    IconButton(
+                        onClick = { nav.go(Route.ScanReview) },
+                        modifier = Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    ) { Icon(Icons.Default.Check, "Review ${pages.size} pages", tint = Color.White) }
+                }
+                if (pages.isEmpty()) Spacer(Modifier.width(56.dp))
             }
-            ShutterButton(progress = ui.stableProgress, busy = ui.capturing, onClick = capture)
-            AnimatedVisibility(pages.isNotEmpty()) {
-                IconButton(
-                    onClick = { nav.go(Route.ScanReview) },
-                    modifier = Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-                ) { Icon(Icons.Default.Check, "Review ${pages.size} pages", tint = Color.White) }
-            }
-            if (pages.isEmpty()) Spacer(Modifier.width(56.dp))
         }
     }
 }

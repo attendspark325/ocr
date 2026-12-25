@@ -46,6 +46,18 @@ class OnDeviceOcr @Inject constructor() {
         return OnDeviceResult(text, script, tag, conf, best.textBlocks.size)
     }
 
+    /** Reads one camera frame. [rotation] is the clockwise turn that makes it upright. */
+    suspend fun recognizeLines(frame: Bitmap, rotation: Int, useDevanagari: Boolean): List<LiveLine> {
+        val sideways = rotation % 180 != 0
+        val width = (if (sideways) frame.height else frame.width).toFloat()
+        val height = (if (sideways) frame.width else frame.height).toFloat()
+        val client = if (useDevanagari) devanagari else latin
+        return client.process(InputImage.fromBitmap(frame, rotation)).await().textBlocks.flatMap { it.lines }.mapNotNull { line ->
+            val box = line.boundingBox ?: return@mapNotNull null
+            LiveLine(line.text, line.confidence, box.left / width, box.top / height, box.right / width, box.bottom / height)
+        }
+    }
+
     suspend fun identifyLanguage(text: String): Pair<String, Float> {
         if (text.isBlank()) return "und" to 0f
         val langs = langId.identifyPossibleLanguages(text.take(2000)).await()

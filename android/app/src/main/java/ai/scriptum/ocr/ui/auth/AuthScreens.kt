@@ -132,7 +132,7 @@ class AuthViewModel @Inject constructor(
             it.copy(
                 testingServer = false,
                 serverStatus = res.fold(
-                    { h -> if (h.geminiConfigured) "Connected ✓ OCR engine ready" else "Connected ✓ but the server has no OCR model key configured" },
+                    { h -> if (h.ocrReady || h.geminiConfigured) "Connected ✓ OCR engine ready" else "Connected ✓ but the server's OCR engine is not ready" },
                     { e -> "Not reachable: ${e.message}" },
                 ),
             )

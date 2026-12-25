@@ -94,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -473,7 +474,7 @@ class ProcessingViewModel @Inject constructor(
         streamJob?.cancel()
         streamJob = viewModelScope.launch {
             runCatching {
-                documents.jobEvents(jobId).collect { ev -> _events.value = (_events.value + ev).distinctBy { it.stage + it.message } }
+                documents.jobEvents(jobId).collect { ev -> _events.value = (_events.value + ev).distinctBy { Triple(it.stage, it.message, it.page?.pageNumber) } }
             }
         }
     }
@@ -536,6 +537,13 @@ fun ProcessingScreen(nav: Nav, localId: String, vm: ProcessingViewModel = hiltVi
                     }
                     events.lastOrNull()?.let { Text(it.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
                     events.lastOrNull { it.error != null }?.let { Row { Icon(Icons.Default.Error, null, tint = MaterialTheme.colorScheme.error); Text(it.error!!, color = MaterialTheme.colorScheme.error) } }
+                }
+            }
+
+            // Text appears page by page, before the whole document is finished.
+            events.mapNotNull { it.page }.forEach { page ->
+                SectionCard(title = if (page.totalPages > 1) "Page ${page.pageNumber} of ${page.totalPages}" else "Recognized text") {
+                    Text(page.text.ifBlank { "No text found on this page." }, style = MaterialTheme.typography.bodyMedium, maxLines = 12, overflow = TextOverflow.Ellipsis)
                 }
             }
 

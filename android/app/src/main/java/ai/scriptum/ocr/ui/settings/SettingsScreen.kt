@@ -73,7 +73,7 @@ class SettingsViewModel @Inject constructor(
     fun setUrl(u: String) = viewModelScope.launch {
         repo.setBaseUrl(u)
         _status.value = "Testing…"
-        _status.value = auth.health().fold({ "Connected ✓ ${if (it.geminiConfigured) "OCR engine ready" else "(server has no OCR model key)"}" }, { "Not reachable: ${it.message}" })
+        _status.value = auth.health().fold({ "Connected ✓ ${if (it.ocrReady || it.geminiConfigured) "OCR engine ready" else "(the server's OCR engine is not ready)"}" }, { "Not reachable: ${it.message}" })
     }
     fun theme(t: ThemeMode) = viewModelScope.launch { repo.setTheme(t) }
     fun wifiOnly(v: Boolean) = viewModelScope.launch { repo.setWifiOnly(v) }
@@ -125,11 +125,12 @@ fun SettingsScreen(nav: Nav, vm: SettingsViewModel = hiltViewModel()) {
                 Text("Default workspace", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("general", "library", "school").forEach { m -> FilterChip(s.defaultMode == m, { vm.mode(m) }, label = { Text(m.replaceFirstChar { it.uppercase() }) }) } }
             }
+            OcrEngineCard()
             SectionCard(title = "Offline capabilities") {
                 Text("Available offline on this device:", style = MaterialTheme.typography.labelLarge)
-                Text("• Camera scanning, live edge detection, auto-capture\n• Crop, perspective correction, rotation, enhancement filters\n• PDF creation from scans\n• Text recognition for Latin and Devanagari scripts (ML Kit, bundled models)\n• Language identification of recognised text\n• Saved OCR history, library catalogue, downloads, text editing\n• Upload queue with automatic retry", style = MaterialTheme.typography.bodySmall)
+                Text("• Camera scanning, live edge detection, auto-capture\n• Crop, perspective correction, rotation, enhancement filters\n• PDF creation from scans\n• Text recognition for Latin and Devanagari scripts, also live in the camera (ML Kit, bundled models)\n• Language identification of recognised text\n• Saved OCR history, library catalogue, downloads, text editing\n• Upload queue with automatic retry", style = MaterialTheme.typography.bodySmall)
                 Text("Requires internet (Scriptum server):", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
-                Text("• Handwriting recognition\n• Telugu, Tamil, Kannada, Malayalam, Bengali, Gujarati, Urdu, CJK, Cyrillic and other scripts\n• Tables, equations, layout and document understanding\n• Book metadata, library search, answer-sheet evaluation\n• Export to PDF/DOCX/XLSX/PPTX/CSV/TXT", style = MaterialTheme.typography.bodySmall)
+                Text("• Handwriting recognition\n• Telugu, Tamil, Arabic, Korean, Chinese, Japanese and Cyrillic (live in the camera except Chinese and Japanese)\n• Kannada, Malayalam, Bengali, Gujarati and other scripts (cloud engine only)\n• Tables, equations, layout and document understanding\n• Book metadata, library search, answer-sheet evaluation\n• Export to PDF/DOCX/XLSX/PPTX/CSV/TXT", style = MaterialTheme.typography.bodySmall)
             }
             SectionCard(title = "Storage & privacy") {
                 Text("Local data is stored in an encrypted database (SQLCipher) with keys held in Android Keystore. The sign-in token is encrypted the same way and never backed up.", style = MaterialTheme.typography.bodySmall)
