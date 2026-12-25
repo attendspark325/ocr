@@ -12,6 +12,16 @@ export type JobStage =
   | 'FAILED'
   | 'CANCELLED';
 
+/** auto: cloud when it works, else local. cloud: Gemini only. local: nothing leaves the server. */
+export type OcrEngineMode = 'auto' | 'cloud' | 'local';
+
+export interface OcrEngineSettings {
+  mode: OcrEngineMode;
+  /** Model size of the local engine. "max" is slower and more accurate on difficult photos. */
+  quality: 'balanced' | 'max';
+  liveEnabled: boolean;
+}
+
 export type WorkspaceMode = 'general' | 'library' | 'school';
 
 export type RegionType =
@@ -107,6 +117,8 @@ export interface DocumentPageResult {
   tables: ExtractedTable[];
   equations: ExtractedEquation[];
   characterDisambiguations: CharacterAlternative[];
+  /** Engine that read this page. Missing for files whose text was read directly. */
+  engine?: 'cloud' | 'local';
 }
 
 export interface OcrDocument {
@@ -143,6 +155,8 @@ export interface JobEvent {
   message: string;
   timestamp: string;
   error?: string;
+  /** Sent as soon as one page is read, before the whole document is finished. */
+  page?: { pageNumber: number; totalPages: number; text: string; confidence: number; engine?: 'cloud' | 'local' };
 }
 
 // Library Intelligence

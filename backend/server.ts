@@ -6,11 +6,9 @@ import multer from 'multer';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import { store, SUBSCRIPTION_PLANS } from './server/store.ts';
-import {
-  detectLanguageInference,
-  evaluateExamAnswerSheet,
-  runRealOcrInference,
-} from './server/ocrEngine.ts';
+import { isCloudConfigured, type OcrInferenceOutput } from './server/ocrEngine.ts';
+import { BusyError } from './server/ocr/limiter.ts';
+import { isPdfFile, ocrManager } from './server/ocr/manager.ts';
 import {
   generateAndValidateExport,
   generateLibraryArchiveZip,
@@ -38,6 +36,7 @@ import type {
   DocumentPageResult,
   ExaminationConfig,
   ExportSettings,
+  JobEvent,
   JobStage,
   OcrDocument,
   PlatformOverviewStats,
@@ -101,7 +100,25 @@ interface UploadPart {
   fileName: string;
   mimeType: string;
   imageUrl?: string;
+  /** Pages in this file. More than one only for PDFs. */
+  pageCount: number;
 }
+
+const MAX_PDF_PAGES = Math.max(1, Number(process.env.OCR_MAX_PDF_PAGES) || 300);
+
+/** Counts pages up front so quotas cover every page of a PDF. Throws a user-facing message for bad files. */
+async function countUploadPages(file: { buffer: Buffer; mimeType: string; fileName: string }): Promise<number> {
+  if (!isPdfFile(file)) return 1;
+  const pages = await ocrManager.countPages(file).catch(() => {
+    throw new UploadError(`"${file.fileName}" could not be opened. It may be damaged or password protected.`);
+  });
+  if (pages > MAX_PDF_PAGES) {
+    throw new UploadError(`"${file.fileName}" has ${pages} pages. The limit is ${MAX_PDF_PAGES} pages per PDF.`);
+  }
+  return pages;
+}
+
+class UploadError extends Error {}
 
 function isTerminal(stage: JobStage) {
   return stage === 'COMPLETED' || stage === 'FAILED' || stage === 'CANCELLED';
@@ -215,7 +232,7 @@ async function processOcrDocumentAsync(params: {
 }) {
   const { docId, parts, ocrProfile, mode, languageHints } = params;
 
-  const emitStage = (stage: JobStage, progress: number, message: string, error?: string) => {
+  const emitStage = (stage: JobStage, progress: number, message: string, error?: string, page?: JobEvent['page']) => {
     const doc = store.getState().documents.find((d) => d.id === docId);
     if (!doc) return;
     if (store.isCancelled(docId) && stage !== 'CANCELLED') return;
@@ -232,6 +249,7 @@ async function processOcrDocumentAsync(params: {
       message,
       timestamp: new Date().toISOString(),
       error,
+      page,
     });
   };
 
@@ -252,33 +270,46 @@ async function processOcrDocumentAsync(params: {
     if (store.isCancelled(docId)) return;
     emitStage('PREPROCESSING', 14, `Preparing ${parts.length} page(s) for recognition...`);
 
-    const pages: DocumentPageResult[] = [];
-    const results: Awaited<ReturnType<typeof runRealOcrInference>>[] = [];
+    const results: OcrInferenceOutput[] = [];
+    const billablePages = parts.reduce((a, p) => a + p.pageCount, 0);
     const span = 74; // progress 14 -> 88 across pages
-    for (let i = 0; i < parts.length; i++) {
+    const progressAt = (done: number) => 14 + Math.round(span * Math.min(1, done / billablePages));
+    const readingMessage = (done: number) =>
+      billablePages > 1
+        ? `Reading page ${Math.min(done + 1, billablePages)} of ${billablePages}...`
+        : 'Detecting languages and recognizing text, tables and equations...';
+
+    emitStage('TEXT_RECOGNITION', progressAt(0), readingMessage(0));
+    for (const part of parts) {
       if (store.isCancelled(docId)) return;
-      const part = parts[i];
-      const base = 14 + Math.round((span * i) / parts.length);
-      emitStage(
-        'TEXT_RECOGNITION',
-        base,
-        parts.length > 1
-          ? `Recognizing page ${i + 1} of ${parts.length} (text, handwriting, tables, equations)...`
-          : 'Detecting languages and recognizing text, handwriting, tables and equations...',
+      const firstPage = results.length + 1;
+      let read = 0;
+      const outputs = await ocrManager.recognize(
+        {
+          buffer: part.buffer,
+          mimeType: part.mimeType,
+          fileName: part.fileName,
+          ocrProfile,
+          mode,
+          imageUrl: part.imageUrl,
+          pageNumber: firstPage,
+          languageHints,
+        },
+        ({ page }) => {
+          read += 1;
+          const done = results.length + read;
+          emitStage('TEXT_RECOGNITION', progressAt(done), readingMessage(done), undefined, {
+            pageNumber: page.pageNumber,
+            totalPages: billablePages,
+            text: page.rawText,
+            confidence: page.averageConfidence,
+            engine: page.engine,
+          });
+        },
       );
-      const result = await runRealOcrInference({
-        buffer: part.buffer,
-        mimeType: part.mimeType,
-        fileName: part.fileName,
-        ocrProfile,
-        mode,
-        imageUrl: part.imageUrl,
-        pageNumber: i + 1,
-        languageHints,
-      });
-      results.push(result);
-      pages.push(result.page);
+      results.push(...outputs);
     }
+    const pages: DocumentPageResult[] = results.map((r) => r.page);
 
     if (store.isCancelled(docId)) return;
     emitStage('DOCUMENT_UNDERSTANDING', 90, 'Reconstructing reading order and document structure...');
@@ -300,7 +331,7 @@ async function processOcrDocumentAsync(params: {
     const bookMetadata = results.find((r) => r.bookMetadata)?.bookMetadata;
     if (bookMetadata) doc.bookMetadata = bookMetadata;
 
-    store.getState().organization.pagesUsed += pages.length;
+    store.getState().organization.pagesUsed += Math.max(pages.length, billablePages);
 
     if (mode === 'library') {
       const existingBook = store.getState().books.find((b) => b.documentId === doc.id);
@@ -568,7 +599,8 @@ app.get('/api/v1/uploads/:filename', (req, res) => {
 app.get('/api/v1/health', (_req, res) => {
   res.json({
     status: 'ok',
-    geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+    geminiConfigured: isCloudConfigured(),
+    ocrReady: ocrManager.status().ready,
     timestamp: new Date().toISOString(),
   });
 });
@@ -742,19 +774,19 @@ app.post(
   async (req, res) => {
     try {
       const files = (req.files || {}) as Record<string, Express.Multer.File[] | undefined>;
-      const parts: UploadPart[] = [];
+      const received: Array<Omit<UploadPart, 'pageCount'>> = [];
 
       const single = files.file?.[0];
       const pageFiles = files.pages || [];
       if (single) {
-        parts.push({ buffer: single.buffer, fileName: decodeUploadName(single.originalname), mimeType: single.mimetype });
+        received.push({ buffer: single.buffer, fileName: decodeUploadName(single.originalname), mimeType: single.mimetype });
       } else if (pageFiles.length > 0) {
         pageFiles.forEach((f) =>
-          parts.push({ buffer: f.buffer, fileName: decodeUploadName(f.originalname), mimeType: f.mimetype }),
+          received.push({ buffer: f.buffer, fileName: decodeUploadName(f.originalname), mimeType: f.mimetype }),
         );
       } else if (req.body?.base64 && req.body?.fileName) {
         const cleanBase64 = String(req.body.base64).replace(/^data:[^;]+;base64,/, '');
-        parts.push({
+        received.push({
           buffer: Buffer.from(cleanBase64, 'base64'),
           fileName: String(req.body.fileName),
           mimeType: String(req.body.mimeType || 'image/png'),
@@ -764,12 +796,16 @@ app.post(
         return;
       }
 
-      const quotaMsg = pageQuotaError(req as AuthedRequest, parts.length);
+      const parts: UploadPart[] = [];
+      for (const file of received) parts.push({ ...file, pageCount: await countUploadPages(file) });
+      const totalPages = parts.reduce((a, p) => a + p.pageCount, 0);
+
+      const quotaMsg = pageQuotaError(req as AuthedRequest, totalPages);
       if (quotaMsg) {
         res.status(402).json({ error: quotaMsg, code: isGuest(req as AuthedRequest) ? 'GUEST_LIMIT' : 'QUOTA' });
         return;
       }
-      chargeGuestPages(req as AuthedRequest, parts.length);
+      chargeGuestPages(req as AuthedRequest, totalPages);
 
       parts.forEach((p) => {
         if (p.mimeType.startsWith('image/') || p.mimeType === 'application/pdf') {
@@ -787,7 +823,7 @@ app.post(
         mimeType: parts.length > 1 ? 'application/x-scriptum-multipage' : parts[0].mimeType,
         mode,
         ocrProfile,
-        totalPages: parts.length,
+        totalPages,
         ownerId: (req as AuthedRequest).user?.id,
       });
 
@@ -804,6 +840,10 @@ app.post(
       const updated = store.getState().documents.find((d) => d.id === newDoc.id);
       res.json({ jobId: newDoc.id, document: updated });
     } catch (err) {
+      if (err instanceof UploadError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
       res.status(500).json({ error: err instanceof Error ? err.message : 'OCR request failed' });
     }
   },
@@ -816,23 +856,33 @@ app.post('/api/v1/ocr/batch', upload.array('files', 20), async (req: AuthedReque
     res.status(400).json({ error: 'No files uploaded.' });
     return;
   }
-  const quotaMsg = pageQuotaError(req, files.length);
-  if (quotaMsg) {
-    res.status(402).json({ error: `Batch needs ${files.length} pages. ${quotaMsg}`, code: isGuest(req) ? 'GUEST_LIMIT' : 'QUOTA' });
+  const parts: UploadPart[] = [];
+  try {
+    for (const file of files) {
+      const part = { buffer: file.buffer, fileName: decodeUploadName(file.originalname), mimeType: file.mimetype };
+      parts.push({ ...part, pageCount: await countUploadPages(part) });
+    }
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'The files could not be read.' });
     return;
   }
-  chargeGuestPages(req, files.length);
+  const totalPages = parts.reduce((a, p) => a + p.pageCount, 0);
+  const quotaMsg = pageQuotaError(req, totalPages);
+  if (quotaMsg) {
+    res.status(402).json({ error: `Batch needs ${totalPages} pages. ${quotaMsg}`, code: isGuest(req) ? 'GUEST_LIMIT' : 'QUOTA' });
+    return;
+  }
+  chargeGuestPages(req, totalPages);
 
   const { ocrProfile, mode, languageHints } = readProfileAndMode(req.body);
   const jobs: Array<{ doc: OcrDocument; part: UploadPart }> = [];
 
-  for (const file of files) {
-    const fileName = decodeUploadName(file.originalname);
-    const part: UploadPart = { buffer: file.buffer, fileName, mimeType: file.mimetype };
-    if (file.mimetype.startsWith('image/') || file.mimetype === 'application/pdf') {
-      part.imageUrl = saveUploadedAsset(fileName, file.buffer);
+  for (const part of parts) {
+    const { fileName, mimeType, buffer } = part;
+    if (mimeType.startsWith('image/') || mimeType === 'application/pdf') {
+      part.imageUrl = saveUploadedAsset(fileName, buffer);
     }
-    const doc = newDocumentRecord({ fileName, fileSize: file.size, mimeType: file.mimetype, mode, ocrProfile, totalPages: 1, ownerId: req.user?.id });
+    const doc = newDocumentRecord({ fileName, fileSize: buffer.length, mimeType, mode, ocrProfile, totalPages: part.pageCount, ownerId: req.user?.id });
     store.getState().documents.unshift(doc);
     jobs.push({ doc, part });
   }
@@ -887,10 +937,74 @@ app.delete('/api/v1/documents/:docId', (req: AuthedRequest, res) => {
   res.json({ deleted: true });
 });
 
+// ---- Live OCR ----
+// The camera sends a frame, gets its text back, and nothing is stored or charged.
+const liveRequests = new Map<string, number[]>();
+const LIVE_LIMIT_PER_MINUTE = { user: 180, guest: 60 };
+
+function liveLimitReached(req: AuthedRequest): boolean {
+  const key = req.user?.id ?? req.ip ?? 'unknown';
+  const now = Date.now();
+  const recent = (liveRequests.get(key) ?? []).filter((t) => now - t < 60_000);
+  const limit = !req.user || isGuest(req) ? LIVE_LIMIT_PER_MINUTE.guest : LIVE_LIMIT_PER_MINUTE.user;
+  if (recent.length < limit) recent.push(now);
+  else return true;
+  liveRequests.set(key, recent);
+  return false;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, times] of liveRequests) if (now - (times.at(-1) ?? 0) > 60_000) liveRequests.delete(key);
+}, 60_000).unref();
+
+const frameUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
+
+app.post('/api/v1/ocr/live', frameUpload.single('frame'), async (req: AuthedRequest, res) => {
+  if (!ocrManager.settings.liveEnabled) {
+    res.status(403).json({ error: 'Live OCR is turned off on this server.', code: 'LIVE_DISABLED' });
+    return;
+  }
+  if (!req.file) {
+    res.status(400).json({ error: 'Send one camera frame as multipart "frame".' });
+    return;
+  }
+  if (liveLimitReached(req)) {
+    res.setHeader('Retry-After', '5');
+    res.status(429).json({ error: 'Too many live frames. Slow down and try again.', code: 'LIVE_LIMIT' });
+    return;
+  }
+  try {
+    res.json(await ocrManager.readLive(req.file.buffer, readProfileAndMode(req.body).languageHints));
+  } catch (err) {
+    if (err instanceof BusyError) res.setHeader('Retry-After', '1');
+    res.status(err instanceof BusyError ? 503 : 422).json({ error: err instanceof Error ? err.message : 'Live OCR failed' });
+  }
+});
+
+// ---- OCR engine management ----
+app.get('/api/v1/ocr/engine', (_req, res) => {
+  res.json(ocrManager.status());
+});
+
+app.patch('/api/v1/ocr/engine', requireRole('admin'), (req, res) => {
+  try {
+    ocrManager.updateSettings(req.body ?? {});
+    res.json(ocrManager.status());
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid engine settings.' });
+  }
+});
+
+// Downloads missing models and loads them. Progress shows up in GET /api/v1/ocr/engine.
+app.post('/api/v1/ocr/engine/prepare', requireRole('admin'), (_req, res) => {
+  ocrManager.warm().catch((err) => console.error('OCR engine preparation failed:', err));
+  res.status(202).json(ocrManager.status());
+});
+
 // Language Detection API endpoint
 app.post('/api/v1/ocr/detect-language', upload.single('file'), async (req, res) => {
   try {
-    const result = await detectLanguageInference({
+    const result = await ocrManager.detectLanguage({
       buffer: req.file?.buffer,
       mimeType: req.file?.mimetype,
       text: req.body?.text,
@@ -1078,7 +1192,7 @@ app.post('/api/v1/exams/evaluate', requireRole('teacher', 'admin'), upload.singl
       return;
     }
 
-    const result = await evaluateExamAnswerSheet({
+    const result = await ocrManager.evaluateExam({
       buffer,
       mimeType,
       rawTextFallback,
@@ -1478,6 +1592,12 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Scriptum AI Universal OCR Server running on http://0.0.0.0:${PORT}`);
+    if (process.env.OCR_PRELOAD !== 'false') {
+      ocrManager.warm().then(
+        () => console.log('Local OCR engine ready.'),
+        (err) => console.error(`Local OCR engine is not ready: ${err.message}`),
+      );
+    }
   });
 }
 
