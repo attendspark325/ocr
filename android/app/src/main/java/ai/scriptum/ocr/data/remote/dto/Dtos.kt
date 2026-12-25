@@ -24,7 +24,7 @@ data class PublicUser(
 @Serializable data class GuestUsage(val pageLimit: Int = 0, val pagesUsed: Int = 0, val pagesRemaining: Int = 0, val expiresAt: String? = null)
 @Serializable data class AuthResponse(val token: String, val expiresAt: String, val user: PublicUser, val guest: GuestUsage? = null)
 @Serializable data class MeResponse(val user: PublicUser, val guest: GuestUsage? = null)
-@Serializable data class HealthResponse(val status: String, val geminiConfigured: Boolean = false, val timestamp: String = "")
+@Serializable data class HealthResponse(val status: String, val geminiConfigured: Boolean = false, val ocrReady: Boolean = false, val timestamp: String = "")
 @Serializable data class ErrorBody(val error: String? = null)
 
 @Serializable
@@ -164,6 +164,38 @@ data class JobEvent(
     val message: String = "",
     val timestamp: String = "",
     val error: String? = null,
+    val page: JobPage? = null,
+)
+
+/** One finished page, sent while the rest of the document is still being read. */
+@Serializable data class JobPage(val pageNumber: Int, val totalPages: Int = 1, val text: String = "", val confidence: Double = 0.0)
+
+@Serializable data class LiveOcrLine(val text: String, val confidence: Double = 0.0, val bbox: BBox = BBox())
+@Serializable data class LiveOcrResponse(val lines: List<LiveOcrLine> = emptyList(), val elapsedMs: Int = 0)
+
+@Serializable data class EngineSettings(val mode: String = "auto", val quality: String = "balanced", val liveEnabled: Boolean = true)
+/** Only the fields that are set are changed. */
+@Serializable data class EngineUpdate(val mode: String? = null, val quality: String? = null, val liveEnabled: Boolean? = null)
+@Serializable data class EngineDownload(val receivedBytes: Long = 0, val totalBytes: Long = 0)
+@Serializable data class EngineModels(val totalBytes: Long = 0, val missingBytes: Long = 0, val download: EngineDownload? = null)
+@Serializable data class LocalEngineStatus(val state: String = "", val error: String? = null, val models: EngineModels = EngineModels())
+@Serializable data class CloudEngineStatus(val configured: Boolean = false, val state: String = "", val lastError: String? = null)
+@Serializable data class EngineTimings(val succeeded: Int = 0, val failed: Int = 0, val medianMs: Int? = null)
+@Serializable data class EngineMetrics(
+    val cloud: EngineTimings = EngineTimings(),
+    val local: EngineTimings = EngineTimings(),
+    val live: EngineTimings = EngineTimings(),
+    val fallbacks: Int = 0,
+)
+
+@Serializable
+data class EngineStatus(
+    val settings: EngineSettings = EngineSettings(),
+    val activeEngine: String = "",
+    val ready: Boolean = false,
+    val cloud: CloudEngineStatus = CloudEngineStatus(),
+    val local: LocalEngineStatus = LocalEngineStatus(),
+    val metrics: EngineMetrics = EngineMetrics(),
 )
 
 @Serializable

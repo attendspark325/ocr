@@ -76,7 +76,8 @@ Then rebuild. Because of the key change, a release APK from this delivery cannot
 ```bash
 cd backend
 npm install
-export GEMINI_API_KEY=...        # required for image/PDF OCR, exam evaluation
+npm run ocr:setup                # downloads and checks the local OCR models (about 300 MB, once)
+export GEMINI_API_KEY=...        # optional for OCR; required for handwriting and exam evaluation
 export GEMINI_MODEL=...          # optional, overrides the model name
 export REQUIRE_AUTH=true         # default; the Android app signs in with a token
 export ENABLE_GUEST_ACCESS=true # opt in to anonymous guest accounts
@@ -87,6 +88,53 @@ npm run dev                      # http://0.0.0.0:3000
 - Guest access is disabled unless `ENABLE_GUEST_ACCESS=true`. Guest data is private to each guest (see Guest mode below).
 - `REQUIRE_AUTH=false` keeps the old browser UI usable (it has no sign-in screen). Role checks such as teacher approval and admin-only billing **stay enforced** even then, so mark approval from the old web UI no longer works without a teacher token. This is deliberate.
 - Set `TRUST_PROXY=true` only when running behind a reverse proxy.
+
+## OCR engine
+
+The server has two OCR engines and manages both.
+
+| Engine | Runs | Reads |
+|---|---|---|
+| Server engine | On your server, with PaddleOCR PP-OCRv6 and PP-OCRv5 models | Printed text in Latin, Chinese, Japanese, Hindi/Devanagari, Telugu, Tamil, Arabic, Korean and Cyrillic scripts, plus tables, headings and formulas |
+| Cloud engine | Google Gemini, needs `GEMINI_API_KEY` | The same, plus handwriting, other scripts and exam evaluation |
+
+**Modes** (Settings → OCR engine in the app, admins only):
+
+- `auto` (default): uses Gemini when it is set up and healthy. If a call fails, the server engine reads the document and the summary says so. Without a key, the server engine does everything.
+- `cloud`: Gemini only. Errors are shown, never hidden.
+- `local`: nothing leaves your server. Handwriting and exam evaluation are not available.
+
+**Live text.** In the camera, tap **Live text**. The phone reads Latin and Devanagari itself, offline. Telugu, Tamil, Arabic, Korean and Cyrillic frames go to the server engine, never to Gemini. Frames are not stored and use no page quota.
+
+**What keeps it running**
+
+- OCR runs in two separate processes, one for live frames and one for documents, so a long PDF does not freeze the camera view. A crashed or stuck process is replaced on the next request.
+- Gemini calls time out after 2 minutes and are retried twice. After 3 failed requests in a row, Gemini is paused for 1 minute (5 minutes for a bad key), and `auto` uses the server engine meanwhile.
+- Models are pinned to one revision and checked by SHA-256 when downloaded.
+- Documents that were being read when the server stopped are marked as failed after a restart, instead of staying "in progress" forever.
+
+**API**
+
+| Request | Who | What |
+|---|---|---|
+| `GET /api/v1/ocr/engine` | Signed in | Status, download progress, timings and failures |
+| `PATCH /api/v1/ocr/engine` | Admin | `{"mode":"auto\|cloud\|local","quality":"balanced\|max","liveEnabled":true}` |
+| `POST /api/v1/ocr/engine/prepare` | Admin | Downloads and loads the models now |
+| `POST /api/v1/ocr/live` | Signed in | One JPEG/PNG/WebP `frame` (4 MB at most) and optional `languageHints`. Limits per minute: 180 frames, or 60 for guests |
+
+`GET /api/v1/jobs/:id/stream` now also sends each page's text as soon as it is read.
+
+**Settings by environment variable:** `OCR_MODEL_DIR` (default `.data/models`), `OCR_MODEL_BASE_URL` (your own mirror of the model files), `OCR_PRELOAD=false` (do not download and load models at startup), `OCR_MAX_PDF_PAGES` (default 300).
+
+**Measured** on 4 CPU cores without a GPU, on generated test pages made to look like photos (perspective, shadow, blur), not on real camera photos:
+
+- Wrong characters per page, not counting spacing: 0% to 2.6% across English, Hindi, Telugu, Tamil, Arabic, Korean, Russian and a mixed page, including English and Telugu pages tilted by 8° or 15°, sideways and upside down. Clean Japanese and Chinese pages read without errors.
+- `max` quality took about twice as long and was no better on most of these pages, so `balanced` is the default.
+- Live frame on the server: about 0.5 to 0.7 seconds with the script chosen.
+- Document page: about 2 to 5 seconds. A dense full page of small text takes 12 to 17 seconds.
+- Memory: about 3.5 GB once every model is loaded and about 5 GB after use, so plan for 8 GB of RAM.
+
+Tests: `npm test` (seconds, no models needed) and `npm run test:ocr` (about a minute, needs `npm run ocr:setup` first).
 
 ## Guest mode
 
@@ -125,11 +173,12 @@ Layouts switch to a navigation rail on tablets and other wide windows. Light and
 |---|---|---|
 | Camera scanning, edge detection, auto-capture, perspective correction, crop, rotate, enhancement | Yes | OpenCV on device |
 | Multi-page PDF creation from scans | Yes | Android PdfDocument |
-| On-device OCR, Latin and Devanagari scripts | Yes | ML Kit bundled models, labelled "On-device" in the app |
+| On-device OCR, Latin and Devanagari scripts, also live in the camera | Yes | ML Kit bundled models, labelled "On-device" in the app |
+| Live text in other scripts | **No** | Read by the server engine |
 | On-device language identification | Yes | ML Kit Language ID |
 | Saved documents, history, library cache, text edits | Yes | Encrypted Room DB. Edits sync when back online |
 | Upload queue | Yes (queued) | Uploads run via WorkManager when a network is available, with retry/backoff |
-| Server OCR: handwriting, tables, math, document understanding, other scripts, batch | **No** | Needs the backend + Gemini |
+| Server OCR: tables, math, layout, other scripts, batch | **No** | Needs the backend. Handwriting also needs Gemini |
 | Exam evaluation, teacher approval, marksheet export | **No** | Server-side, role-checked |
 | Export to PDF/DOCX/XLSX/PPTX/CSV/TXT | **No** | Generated by the backend. The Export Studio preview itself renders locally |
 | Sign in / register / guest session | **No** | Needs the backend. Guest presence also uses Firebase |

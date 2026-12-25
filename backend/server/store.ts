@@ -8,6 +8,7 @@ import type {
   JobEvent,
   LibraryBook,
   OcrDocument,
+  OcrEngineSettings,
   StudentAnswerSheet,
   SubscriptionPlan,
   WorkspaceMode,
@@ -38,6 +39,7 @@ export interface PlatformStoreData {
   apiKeys: ApiKeyRecord[];
   users: StoredUser[];
   sessions: AuthSession[];
+  ocrEngine: OcrEngineSettings;
 }
 
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
@@ -212,6 +214,7 @@ function createInitialStore(): PlatformStoreData {
     ],
     users: [],
     sessions: [],
+    ocrEngine: { mode: 'auto', quality: 'balanced', liveEnabled: true },
   };
 }
 
@@ -232,9 +235,11 @@ class PlatformStore {
           ...initial,
           ...parsed,
           organization: { ...initial.organization, ...(parsed.organization || {}) },
+          ocrEngine: { ...initial.ocrEngine, ...(parsed.ocrEngine || {}) },
         } as PlatformStoreData;
         this.data.users ??= [];
         this.data.sessions ??= [];
+        this.failInterruptedJobs();
       } catch (err) {
         // Keep the unreadable file for recovery instead of silently overwriting the user's data.
         const backup = `${STORE_FILE}.corrupt-${Date.now()}`;
@@ -247,6 +252,19 @@ class PlatformStore {
       this.data = createInitialStore();
       this.persist();
     }
+  }
+
+  /** Jobs run in memory, so whatever was running when the server stopped will never finish. */
+  private failInterruptedJobs() {
+    const finished = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
+    const interrupted = this.data.documents.filter((d) => !finished.has(d.status));
+    for (const doc of interrupted) {
+      doc.status = 'FAILED';
+      doc.progress = 0;
+      doc.pages = [];
+      doc.error = 'The server restarted while this document was being read. Please upload it again.';
+    }
+    if (interrupted.length > 0) this.persist();
   }
 
   get uploadsDir() {

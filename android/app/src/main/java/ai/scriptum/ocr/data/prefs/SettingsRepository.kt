@@ -1,6 +1,7 @@
 package ai.scriptum.ocr.data.prefs
 
 import ai.scriptum.ocr.BuildConfig
+import ai.scriptum.ocr.ondevice.LiveScript
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -32,6 +33,7 @@ data class AppSettings(
     val preferredLanguages: Set<String> = emptySet(),
     val autoCapture: Boolean = true,
     val keepOriginals: Boolean = true,
+    val liveScript: LiveScript? = null,
 )
 
 @Singleton
@@ -49,6 +51,7 @@ class SettingsRepository @Inject constructor(
         val languages = stringPreferencesKey("preferred_languages")
         val autoCapture = booleanPreferencesKey("auto_capture")
         val keepOriginals = booleanPreferencesKey("keep_originals")
+        val liveScript = stringPreferencesKey("live_script")
     }
 
     private fun Preferences.toSettings() = AppSettings(
@@ -61,6 +64,7 @@ class SettingsRepository @Inject constructor(
         preferredLanguages = this[Keys.languages]?.split('|')?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
         autoCapture = this[Keys.autoCapture] ?: true,
         keepOriginals = this[Keys.keepOriginals] ?: true,
+        liveScript = LiveScript.entries.find { it.name == this[Keys.liveScript] },
     )
 
     /** Read once synchronously at startup so the HTTP stack has a base URL before first request. */
@@ -79,6 +83,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setPreferredLanguages(v: Set<String>) = context.dataStore.edit { it[Keys.languages] = v.joinToString("|") }
     suspend fun setAutoCapture(v: Boolean) = context.dataStore.edit { it[Keys.autoCapture] = v }
     suspend fun setKeepOriginals(v: Boolean) = context.dataStore.edit { it[Keys.keepOriginals] = v }
+    suspend fun setLiveScript(v: LiveScript) = context.dataStore.edit { it[Keys.liveScript] = v.name }
 
     companion object {
         fun normalizeBaseUrl(raw: String): String {

@@ -12,7 +12,7 @@ import type {
   TextRegion,
 } from '../src/types/platform.ts';
 
-const OCR_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+export const OCR_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 
 function parseModelJson<T>(raw: string | undefined, what: string): T {
   const text = raw?.trim();
@@ -32,9 +32,19 @@ function clamp01(n: unknown): number {
   return Math.min(1, Math.max(0, scaled));
 }
 
+/** A page with dense tables can take a while, but a call must never hang a job forever. */
+const CLOUD_TIMEOUT_MS = 120_000;
+/** Retries are handled by CloudGuard, which also knows when to stop trying. */
+const REQUEST_OPTIONS = { timeout: CLOUD_TIMEOUT_MS, maxRetries: 0 };
+
+export function isCloudConfigured(): boolean {
+  const key = process.env.GEMINI_API_KEY;
+  return Boolean(key && key !== 'MY_GEMINI_API_KEY');
+}
+
 function getAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  if (!isCloudConfigured()) {
     throw new Error(
       'GEMINI_API_KEY is not configured. Please add your Gemini API key in Settings > Secrets.',
     );
@@ -204,17 +214,15 @@ export interface OcrInferenceOutput {
   bookMetadata?: BookStructureMetadata;
 }
 
-export async function runRealOcrInference(params: {
+/** Spreadsheets and text files already contain their text. Returns null for files that need OCR. */
+export function readStructuredFile(params: {
   buffer: Buffer;
   mimeType: string;
   fileName: string;
-  ocrProfile: string;
-  mode: string;
   imageUrl?: string;
   pageNumber?: number;
-  languageHints?: string[];
-}): Promise<OcrInferenceOutput> {
-  const { buffer, mimeType, fileName, ocrProfile, mode, imageUrl, pageNumber = 1, languageHints = [] } = params;
+}): OcrInferenceOutput | null {
+  const { buffer, mimeType, fileName, imageUrl, pageNumber = 1 } = params;
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
 
   // Handle non-rasterized structured text / spreadsheet formats directly
@@ -319,7 +327,22 @@ export async function runRealOcrInference(params: {
     };
   }
 
-  // Multimodal Gemini OCR & Document Intelligence for Images and PDFs
+  return null;
+}
+
+/** Multimodal Gemini OCR & document intelligence for images and PDFs. */
+export async function runGeminiOcr(params: {
+  buffer: Buffer;
+  mimeType: string;
+  fileName: string;
+  ocrProfile: string;
+  mode: string;
+  imageUrl?: string;
+  pageNumber?: number;
+  languageHints?: string[];
+}): Promise<OcrInferenceOutput> {
+  const { buffer, mimeType, fileName, ocrProfile, mode, imageUrl, pageNumber = 1, languageHints = [] } = params;
+  const ext = fileName.split('.').pop()?.toLowerCase() || '';
   const ai = getAiClient();
   const base64Data = buffer.toString('base64');
   const isPdf = mimeType === 'application/pdf' || ext === 'pdf';
@@ -355,7 +378,7 @@ Extract complete text, multilingual script breakdown, layout regions with normal
       mime_type: 'application/json',
       schema: OCR_PAGE_SCHEMA,
     },
-  });
+  }, REQUEST_OPTIONS);
 
   const parsed = parseModelJson<{
     primaryLanguage: string;
@@ -412,6 +435,7 @@ Extract complete text, multilingual script breakdown, layout regions with normal
         pageNumber,
       })),
       characterDisambiguations: parsed.characterDisambiguations || [],
+      engine: 'cloud',
     },
   };
 }
@@ -473,7 +497,7 @@ export async function detectLanguageInference(params: {
         required: ['primaryLanguage', 'languages', 'isMultilingual'],
       },
     },
-  });
+  }, REQUEST_OPTIONS);
 
   return parseModelJson<Record<string, unknown>>(interaction.output_text, 'Language detection');
 }
@@ -594,7 +618,7 @@ Evaluate semantic understanding, concept coverage, mathematical steps, partial c
       mime_type: 'application/json',
       schema: EXAM_EVAL_SCHEMA,
     },
-  });
+  }, REQUEST_OPTIONS);
 
   const parsed = parseModelJson<{
     studentName: string;

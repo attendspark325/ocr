@@ -9,6 +9,8 @@ import ai.scriptum.ocr.data.remote.dto.BooksResponse
 import ai.scriptum.ocr.data.remote.dto.CreateBookRequest
 import ai.scriptum.ocr.data.remote.dto.DocumentResponse
 import ai.scriptum.ocr.data.remote.dto.DocumentsResponse
+import ai.scriptum.ocr.data.remote.dto.EngineStatus
+import ai.scriptum.ocr.data.remote.dto.EngineUpdate
 import ai.scriptum.ocr.data.remote.dto.Exam
 import ai.scriptum.ocr.data.remote.dto.ExamResponse
 import ai.scriptum.ocr.data.remote.dto.ExamsResponse
@@ -19,6 +21,7 @@ import ai.scriptum.ocr.data.remote.dto.ExtractResponse
 import ai.scriptum.ocr.data.remote.dto.HealthResponse
 import ai.scriptum.ocr.data.remote.dto.JobResponse
 import ai.scriptum.ocr.data.remote.dto.LanguageDetectResponse
+import ai.scriptum.ocr.data.remote.dto.LiveOcrResponse
 import ai.scriptum.ocr.data.remote.dto.LoginRequest
 import ai.scriptum.ocr.data.remote.dto.MeResponse
 import ai.scriptum.ocr.data.remote.dto.OrganizationResponse
@@ -80,6 +83,19 @@ interface ScriptumApi {
         @Part files: List<MultipartBody.Part>,
         @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
     ): BatchResponse
+
+    /** Reads one camera frame. Nothing is stored and no pages are charged. */
+    @Multipart
+    @POST("api/v1/ocr/live")
+    suspend fun live(
+        @Part frame: MultipartBody.Part,
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+    ): LiveOcrResponse
+
+    // OCR engine management
+    @GET("api/v1/ocr/engine") suspend fun engine(): EngineStatus
+    @PATCH("api/v1/ocr/engine") suspend fun updateEngine(@Body body: EngineUpdate): EngineStatus
+    @POST("api/v1/ocr/engine/prepare") suspend fun prepareEngine(): EngineStatus
 
     @Multipart
     @POST("api/v1/ocr/detect-language")

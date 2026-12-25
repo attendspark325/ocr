@@ -80,10 +80,11 @@ class DocumentDetector @Inject constructor() {
     }
 
     /** Builds a grey Mat directly from the Y plane of a camera YUV frame (zero colour conversion). */
-    fun grayFromYPlane(buffer: java.nio.ByteBuffer, width: Int, height: Int, rowStride: Int): Mat {
+    fun grayFromYPlane(plane: java.nio.ByteBuffer, width: Int, height: Int, rowStride: Int): Mat {
         val mat = Mat(height, width, CvType.CV_8UC1)
         val row = ByteArray(width)
-        buffer.rewind()
+        // A copy of the position, so the frame can still be read by others.
+        val buffer = plane.duplicate()
         for (y in 0 until height) {
             buffer.position(y * rowStride)
             buffer.get(row, 0, width)
